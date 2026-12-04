@@ -73,5 +73,7 @@
 
 sync:
     remote: "git+https://github.com/markmals/recon.git"
+export:
+    auto: true
 dolt:
-    auto-push: true
+    auto-push: false
