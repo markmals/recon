@@ -1,21 +1,19 @@
 #!/usr/bin/env node
 // One formatter entry point for both of recon's languages. With no arguments it formats
-// the whole repository; with paths it formats only those files, which is what
-// `.omp/extensions/format-after-edit.ts` passes after an edit.
+// the whole repository; with paths it formats only those files, such as the ones an edit
+// touched.
 //
 //   node tools/fmt.ts
 //   node tools/fmt.ts crates/recon/src/main.rs tools/fmt.ts
 //
 // A path neither formatter owns — recon's C, Objective-C and assembly sources, a plist,
 // a fixture binary — is dropped rather than refused, because an edit touches those like
-// any other file and the hook has no way to know which formatter, if any, wants them.
+// any other file and its caller has no way to know which formatter, if any, wants them.
 //
 // Both binaries are already on PATH: mise installs Rust and puts node_modules/.bin there.
 
 import { spawnSync } from "node:child_process";
 import path from "node:path";
-
-import { repoRoot } from "./project-version.ts";
 
 /** What Oxfmt parses here. Handed anything else, it fails rather than skipping it. */
 const OXFMT_EXTENSIONS = new Set([
@@ -55,7 +53,8 @@ function run(command: string, args: string[], root: string): number {
 }
 
 function main(argv: string[]): number {
-    let root = repoRoot();
+    // The repository root, the directory holding `tools/`, wherever the process started.
+    let root = path.dirname(import.meta.dirname);
     let paths = argv.filter(candidate => candidate.length > 0);
 
     // Both formatters run even when the first one fails: a formatting failure in one

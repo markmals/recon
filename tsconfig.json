@@ -1,8 +1,11 @@
 {
     "compilerOptions": {
         "allowImportingTsExtensions": true,
+        // Node runs `tools/*.ts` directly by stripping types, which cannot handle TypeScript-only
+        // runtime syntax such as enums or parameter properties.
+        "erasableSyntaxOnly": true,
         "isolatedModules": true,
-        "lib": ["ES2022", "DOM", "DOM.Iterable"],
+        "lib": ["ES2022"],
         "module": "NodeNext",
         "moduleResolution": "NodeNext",
         "noEmit": true,
@@ -10,20 +13,8 @@
         "skipLibCheck": true,
         "strict": true,
         "target": "ES2022",
+        "types": ["node"],
         "verbatimModuleSyntax": true
     },
-    "exclude": [
-        "docs/.vitepress/cache",
-        "docs/.vitepress/dist",
-        "node_modules",
-        // Type-checked by Oxlint's type-aware pass through docs/.vitepress/theme/tsconfig.json
-        // instead. Its entry imports @voidzero-dev/vitepress-theme, which ships `.ts` sources that
-        // take named exports out of Vue single-file components; `tsrs` checks those sources and
-        // fails on them, while Oxlint reports only the files it lints.
-        "docs/.vitepress/theme",
-        // Checked as its own project: tools/tsconfig.json adds `erasableSyntaxOnly`, because
-        // Node runs those files by stripping types rather than compiling them.
-        "tools"
-    ],
-    "include": ["docs/.vitepress/**/*.ts", ".omp/extensions/**/*.ts"]
+    "include": ["tools/*.ts"]
 }
