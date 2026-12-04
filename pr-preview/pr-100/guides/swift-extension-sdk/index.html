@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+  <head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Write a Recon Extension in Swift · Recon</title>
+<meta name="description" content="The vision, change history, and guides of Recon.">
+<link rel="stylesheet" href="/recon/pr-preview/pr-100/css/site.min.6858dcfd9ef536c6838cfcac556c73c4c9472c5186119967c658c25bd331e2b8.css" integrity="sha256-aFjc/Z71NsaDjPysVWxzxMlHLFGGEZlnxljCW9Mx4rg=">
+<script src="/recon/pr-preview/pr-100/js/search.min.91c03ab0618e873fdf0408644ae4cec995e27513bfe7aefce72be2867e757830.js" integrity="sha256-kcA6sGGOhz/fBAhkSuTOyZXidRO/56785yvihn51eDA=" defer></script>
+
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+  <a class="site-header__brand" href="/recon/pr-preview/pr-100/"><span>Recon</span>
+  </a>
+  <nav class="site-header__nav" aria-label="Main">
+    <a href="/recon/pr-preview/pr-100/vision/">Vision</a>
+    <a href="/recon/pr-preview/pr-100/guides/" class="is-active">Guides</a>
+    <a href="/recon/pr-preview/pr-100/proposals/">Change history</a>
+    <a href="/recon/pr-preview/pr-100/policies/">Policies</a>
+    <a href="/recon/pr-preview/pr-100/decisions/">Decisions</a>
+  </nav>
+  <button class="site-header__search" type="button" data-search-open aria-haspopup="dialog">
+    <span>Search</span><kbd>/</kbd>
+  </button>
+</header>
+
+    <main id="main">
+<div class="layout">
+<nav class="sidebar" aria-label="Guides">
+  <a class="sidebar__section" href="/recon/pr-preview/pr-100/guides/">Guides</a>
+  <ul>
+    <li><a href="/recon/pr-preview/pr-100/guides/cli-contract/">Discover and Diagnose Recon</a></li>
+    <li><a href="/recon/pr-preview/pr-100/guides/native-inspection/">Inspect Native macOS UI</a></li>
+    <li><a href="/recon/pr-preview/pr-100/guides/macos-ui-interaction/">Interact with macOS Application UI</a></li>
+    <li><a href="/recon/pr-preview/pr-100/guides/macos-application-investigation/">Investigate macOS Applications</a></li>
+    <li><a href="/recon/pr-preview/pr-100/guides/macos-ui-observation/">Observe macOS Application UI</a></li>
+    <li><a href="/recon/pr-preview/pr-100/guides/swift-extension-sdk/" aria-current="page">Write a Recon Extension in Swift</a></li>
+  </ul>
+</nav>
+
+  <article class="content" data-pagefind-body><h1 id="write-a-recon-extension-in-swift">Write a Recon Extension in Swift</h1>
+
+<h2 id="what-it-does">What it does <a class="heading-anchor" href="#what-it-does" aria-label="Link to this section" data-pagefind-ignore>#</a></h2>
+<p>Recon&rsquo;s Swift extension SDK lets a first-party extension expose ordinary Swift functions to Recon. You mark a static function with <code>@ReconAction</code> inside a namespace marked <code>@ReconExports(&quot;&lt;extension-id&gt;&quot;)</code>. The function&rsquo;s own name becomes the action&rsquo;s name, its parameters arrive decoded from JSON through <code>Decodable</code>, and its result leaves through <code>Encodable</code>. Macros generate the descriptor, the decoding and encoding adapter, and the published schema; you do not write wire messages, a provider type, or a Rust interface.</p>
+<p>Recon&rsquo;s own AppKit inspector is written this way. Its <code>windows</code>, <code>tree</code>, <code>node</code>, <code>find</code>, and <code>fonts</code> actions run inside the inspected application&rsquo;s helper and answer the existing <code>recon ui windows --session</code> and <code>recon ui view</code> commands with exactly the payloads those commands already published.</p>
+<p>The approach follows <a href="https://neon-rs.dev/docs/functions/">Neon</a>, which exports ordinary Rust functions to JavaScript: explicit exports, ordinary native-language functions, host-compatible data, and generated plumbing. It does not copy JavaScript values, garbage-collected handles, classes, promises, or callbacks, because Recon is a command-line host, not a JavaScript engine.</p>
+<p>Its precise contract is specified in <a href="/recon/pr-preview/pr-100/proposals/0006-idiomatic-extension-sdks/">Idiomatic Extension SDKs</a>.</p>
+<h2 id="before-you-start">Before you start <a class="heading-anchor" href="#before-you-start" aria-label="Link to this section" data-pagefind-ignore>#</a></h2>
+<ul>
+<li>Build on an Apple-silicon Mac running macOS 26.6 or later, the oldest macOS that Xcode 27.2 runs on.</li>
+<li>Use Apple&rsquo;s Swift 6.4.2 compiler build <code>swiftlang-6.4.2.1.9</code>, from Xcode 27.2 or the Command Line Tools. Recon requires that exact build for every build, including Homebrew&rsquo;s. The swift.org toolchain, including the one <code>swiftly</code> or <code>mise</code> installs, cannot build the helper&rsquo;s arm64e slice. Check the active compiler with <code>mise run swift:toolchain</code>; it fails and names the compiler it found when the build differs.</li>
+<li>The first build resolves swift-syntax 604.0.0 for the macros, so it needs network access or an already-resolved checkout.</li>
+</ul>
+<h2 id="how-to-use-it">How to use it <a class="heading-anchor" href="#how-to-use-it" aria-label="Link to this section" data-pagefind-ignore>#</a></h2>
+<h3 id="describe-your-data-with-codable-models">Describe your data with Codable models <a class="heading-anchor" href="#describe-your-data-with-codable-models" aria-label="Link to this section" data-pagefind-ignore>#</a></h3>
+<p>Use ordinary <code>Codable</code> types for inputs and results. Add <code>@ReconModel</code> to a model whose Codable conformance Swift synthesizes, and the SDK generates its published schema from the declaration:</p>
+<ul>
+<li>a struct&rsquo;s stored properties, each with an explicit type annotation;</li>
+<li>the struct&rsquo;s own <code>CodingKeys</code>, including renamed and omitted members;</li>
+<li>optional properties, which may be absent from the JSON but are never <code>null</code>;</li>
+<li>enums with a <code>String</code> raw type and no associated values.</li>
+</ul>
+<p><code>@ReconModel</code> stops with a compile error where it cannot describe the encoded shape truthfully: a custom <code>init(from:)</code> or <code>encode(to:)</code> in the type&rsquo;s body, a <code>let</code> constant with an initial value (Swift encodes it but never decodes it), <code>lazy</code> or property-wrapped properties, generic types, and enums with associated values. For a type with a custom codec, leave out <code>@ReconModel</code> and conform to <code>ReconSchema</code> yourself, stating the shape the codec actually produces:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-swift" data-lang="swift"><span class="line"><span class="cl"><span class="kd">import</span> <span class="nc">ReconExtension</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="kd">struct</span> <span class="nc">Point</span><span class="p">:</span> <span class="n">Codable</span><span class="p">,</span> <span class="n">ReconSchema</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">    <span class="kd">let</span> <span class="nv">x</span><span class="p">:</span> <span class="nb">Double</span>
+</span></span><span class="line"><span class="cl">    <span class="kd">let</span> <span class="nv">y</span><span class="p">:</span> <span class="nb">Double</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">    <span class="kd">init</span><span class="p">(</span><span class="n">x</span><span class="p">:</span> <span class="nb">Double</span><span class="p">,</span> <span class="n">y</span><span class="p">:</span> <span class="nb">Double</span><span class="p">)</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">        <span class="kc">self</span><span class="p">.</span><span class="n">x</span> <span class="p">=</span> <span class="n">x</span>
+</span></span><span class="line"><span class="cl">        <span class="kc">self</span><span class="p">.</span><span class="n">y</span> <span class="p">=</span> <span class="n">y</span>
+</span></span><span class="line"><span class="cl">    <span class="p">}</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">    <span class="c1">// Encodes as [x, y] rather than {&#34;x&#34;: …, &#34;y&#34;: …}.</span>
+</span></span><span class="line"><span class="cl">    <span class="kd">init</span><span class="p">(</span><span class="n">from</span> <span class="n">decoder</span><span class="p">:</span> <span class="n">any</span> <span class="n">Decoder</span><span class="p">)</span> <span class="kr">throws</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">        <span class="kd">var</span> <span class="nv">values</span> <span class="p">=</span> <span class="k">try</span> <span class="n">decoder</span><span class="p">.</span><span class="n">unkeyedContainer</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">        <span class="n">x</span> <span class="p">=</span> <span class="k">try</span> <span class="n">values</span><span class="p">.</span><span class="n">decode</span><span class="p">(</span><span class="nb">Double</span><span class="p">.</span><span class="kc">self</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">        <span class="n">y</span> <span class="p">=</span> <span class="k">try</span> <span class="n">values</span><span class="p">.</span><span class="n">decode</span><span class="p">(</span><span class="nb">Double</span><span class="p">.</span><span class="kc">self</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="p">}</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">    <span class="kd">func</span> <span class="nf">encode</span><span class="p">(</span><span class="n">to</span> <span class="n">encoder</span><span class="p">:</span> <span class="n">any</span> <span class="n">Encoder</span><span class="p">)</span> <span class="kr">throws</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">        <span class="kd">var</span> <span class="nv">values</span> <span class="p">=</span> <span class="n">encoder</span><span class="p">.</span><span class="n">unkeyedContainer</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">        <span class="k">try</span> <span class="n">values</span><span class="p">.</span><span class="n">encode</span><span class="p">(</span><span class="n">x</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">        <span class="k">try</span> <span class="n">values</span><span class="p">.</span><span class="n">encode</span><span class="p">(</span><span class="n">y</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="p">}</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">    <span class="kd">static</span> <span class="kd">var</span> <span class="nv">reconSchema</span><span class="p">:</span> <span class="n">ReconSchemaNode</span> <span class="p">{</span> <span class="p">.</span><span class="n">array</span><span class="p">(.</span><span class="n">number</span><span class="p">)</span> <span class="p">}</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span></span></span></code></pre></div><p><code>String</code>, <code>Bool</code>, the fixed-width integer types, <code>Double</code>, <code>Float</code>, arrays, and dictionaries with <code>String</code> keys already have schemas. Integer schemas carry the type&rsquo;s bounds, so a value that would overflow a <code>UInt32</code> parameter is rejected before your function runs. When a custom codec writes a member that takes one of several shapes, such as either a string or an object, state it with <code>.oneOf([...])</code>.</p>
+<h3 id="export-actions-from-a-namespace">Export actions from a namespace <a class="heading-anchor" href="#export-actions-from-a-namespace" aria-label="Link to this section" data-pagefind-ignore>#</a></h3>
+<p>Declare an enum or struct marked <code>@ReconExports</code> with your extension&rsquo;s identifier, and mark each action inside its body with a bare <code>@ReconAction</code>. The namespace is never instantiated; it only groups the actions and names the extension.</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-swift" data-lang="swift"><span class="line"><span class="cl"><span class="p">@</span><span class="n">ReconExports</span><span class="p">(</span><span class="s">&#34;demo&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="kd">enum</span> <span class="nc">Demo</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">    <span class="p">@</span><span class="n">ReconAction</span>
+</span></span><span class="line"><span class="cl">    <span class="kd">static</span> <span class="kd">func</span> <span class="nf">greeting</span><span class="p">(</span><span class="kc">_</span> <span class="n">name</span><span class="p">:</span> <span class="nb">String</span><span class="p">,</span> <span class="n">excited</span><span class="p">:</span> <span class="nb">Bool</span> <span class="p">=</span> <span class="kc">false</span><span class="p">)</span> <span class="kr">throws</span> <span class="p">-&gt;</span> <span class="n">Greeting</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">        <span class="k">guard</span> <span class="o">!</span><span class="n">name</span><span class="p">.</span><span class="bp">isEmpty</span> <span class="k">else</span> <span class="p">{</span> <span class="k">throw</span> <span class="n">ReconActionError</span><span class="p">.</span><span class="n">invalidArgument</span><span class="p">(</span><span class="s">&#34;name must not be empty&#34;</span><span class="p">)</span> <span class="p">}</span>
+</span></span><span class="line"><span class="cl">        <span class="k">return</span> <span class="n">Greeting</span><span class="p">(</span><span class="n">message</span><span class="p">:</span> <span class="s">&#34;Hello, </span><span class="si">\(</span><span class="n">name</span><span class="si">)</span><span class="s">&#34;</span><span class="p">,</span> <span class="n">excited</span><span class="p">:</span> <span class="n">excited</span> <span class="p">?</span> <span class="kc">true</span> <span class="p">:</span> <span class="kc">nil</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="p">}</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span></span></span></code></pre></div><p>The macro turns each signature into an action contract:</p>
+<ul>
+<li><strong>Name.</strong> The function&rsquo;s base name is the action name, exactly: <code>greeting</code>. Renaming the function renames the action. Names must be lowerCamelCase ASCII letters and digits. The extension identifier must be lowercase ASCII letters, digits, and hyphens, starting with a letter.</li>
+<li><strong>Input.</strong> The input is one JSON object with a member for each parameter, named by the argument label or, for a parameter without a label, by the parameter&rsquo;s own name. <code>greeting</code> takes <code>{&quot;name&quot;: &quot;Ada&quot;}</code> or <code>{&quot;name&quot;: &quot;Ada&quot;, &quot;excited&quot;: true}</code>. A parameter that is optional or has a default value is an optional member: leave it out to get <code>nil</code> or the default. Members the signature does not name, missing required members, wrong types, out-of-range integers, and <code>null</code> where the schema does not allow it are rejected as <code>INVALID_ARGUMENT</code> before your function runs.</li>
+<li><strong>Result.</strong> Return an <code>Encodable</code> value with a schema, or return nothing to answer an empty object.</li>
+<li><strong>Errors.</strong> Throw <code>ReconActionError</code> to report a failure with one of Recon&rsquo;s existing classifications. Any other thrown error is reported as <code>INSPECTION_FAILED</code>; it need not be <code>Codable</code>. The message-carrying cases also accept a <code>stage:</code> that names the step that failed, such as <code>ReconActionError.invalidArgument(&quot;depth out of range&quot;, stage: &quot;bounds&quot;)</code>; without one, Recon reports the <code>target-execution</code> stage.</li>
+</ul>
+<table>
+	<thead>
+			<tr>
+					<th>You throw</th>
+					<th>Recon reports</th>
+			</tr>
+	</thead>
+	<tbody>
+			<tr>
+					<td><code>ReconActionError.invalidArgument(message)</code></td>
+					<td><code>INVALID_ARGUMENT</code></td>
+			</tr>
+			<tr>
+					<td><code>ReconActionError.staleReference(message)</code></td>
+					<td><code>STALE_NODE</code></td>
+			</tr>
+			<tr>
+					<td><code>ReconActionError.unavailable(message)</code></td>
+					<td><code>INSPECTION_UNAVAILABLE</code></td>
+			</tr>
+			<tr>
+					<td><code>ReconActionError.cancelled</code>, or what <code>context.checkCancellation()</code> throws</td>
+					<td><code>INSPECTION_TIMEOUT</code></td>
+			</tr>
+			<tr>
+					<td>any other error</td>
+					<td><code>INSPECTION_FAILED</code></td>
+			</tr>
+	</tbody>
+</table>
+<p>A result that cannot be encoded, such as a <code>Double.nan</code>, fails as <code>INSPECTION_FAILED</code> at the encoding stage. Recon never runs the action a second time to retry.</p>
+<h3 id="use-the-context-for-deadlines-and-cancellation">Use the context for deadlines and cancellation <a class="heading-anchor" href="#use-the-context-for-deadlines-and-cancellation" aria-label="Link to this section" data-pagefind-ignore>#</a></h3>
+<p>Add a parameter of type <code>ReconContext</code> when an action loops or waits. It is supplied by Recon, never by the caller, and it is not part of the input object. It can appear anywhere in the parameter list, at most once.</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-swift" data-lang="swift"><span class="line"><span class="cl"><span class="p">@</span><span class="n">ReconExports</span><span class="p">(</span><span class="s">&#34;counter&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="kd">enum</span> <span class="nc">Counter</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">    <span class="p">@</span><span class="n">ReconAction</span>
+</span></span><span class="line"><span class="cl">    <span class="kd">static</span> <span class="kd">func</span> <span class="nf">count</span><span class="p">(</span><span class="n">upTo</span> <span class="n">limit</span><span class="p">:</span> <span class="nb">Int</span><span class="p">,</span> <span class="n">context</span><span class="p">:</span> <span class="n">ReconContext</span><span class="p">)</span> <span class="kr">throws</span> <span class="p">-&gt;</span> <span class="nb">Int</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">        <span class="kd">var</span> <span class="nv">total</span> <span class="p">=</span> <span class="mi">0</span>
+</span></span><span class="line"><span class="cl">        <span class="k">for</span> <span class="kc">_</span> <span class="k">in</span> <span class="mf">0.</span><span class="p">.&lt;</span><span class="n">limit</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">            <span class="k">try</span> <span class="n">context</span><span class="p">.</span><span class="n">checkCancellation</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">            <span class="n">total</span> <span class="o">+=</span> <span class="mi">1</span>
+</span></span><span class="line"><span class="cl">        <span class="p">}</span>
+</span></span><span class="line"><span class="cl">        <span class="k">return</span> <span class="n">total</span>
+</span></span><span class="line"><span class="cl">    <span class="p">}</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span></span></span></code></pre></div><p>Its input is <code>{&quot;upTo&quot;: 3}</code>: the argument label names the member.</p>
+<p><code>checkCancellation()</code> throws once the invocation&rsquo;s deadline has passed or its session has been closed. Cancellation is cooperative: Recon cannot interrupt a getter that is already running, and it never rolls work back. When an action has already started and its deadline passes, Recon reports <code>INSPECTION_TIMEOUT</code> with <code>targetExecutionMayContinue: true</code>. When its session closes while it runs, Recon reports <code>STALE_SESSION</code> instead of whatever the action returns or throws, because closing the session invalidated what it read. An action still waiting to start when its session closes or its deadline passes never starts.</p>
+<h3 id="choose-isolation">Choose isolation <a class="heading-anchor" href="#choose-isolation" aria-label="Link to this section" data-pagefind-ignore>#</a></h3>
+<p>An action is <code>nonisolated</code> unless it or its namespace is <code>@MainActor</code>. Mark the namespace <code>@MainActor</code> when its actions read live AppKit state; Recon then runs each action on the target application&rsquo;s main thread, and it commits an action as started there only while the action&rsquo;s session is still open. Mark an individual action <code>nonisolated</code> to opt it out of a <code>@MainActor</code> namespace. Actions may be <code>async</code>. Other global actors are rejected at compile time.</p>
+<h3 id="read-native-objects-only-through-native-support-accessors">Read native objects only through native-support accessors <a class="heading-anchor" href="#read-native-objects-only-through-native-support-accessors" aria-label="Link to this section" data-pagefind-ignore>#</a></h3>
+<p>An Objective-C getter can raise an exception, and an Objective-C exception must never unwind through Swift code. Read target objects through the allowlisted accessors in <code>ReconNativeSupport</code>, which call the getter and catch any exception in Objective-C before control returns to your Swift code:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-swift" data-lang="swift"><span class="line"><span class="cl"><span class="kd">import</span> <span class="nc">ReconNativeSupport</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="kd">func</span> <span class="nf">title</span><span class="p">(</span><span class="n">of</span> <span class="n">window</span><span class="p">:</span> <span class="nb">AnyObject</span><span class="p">)</span> <span class="p">-&gt;</span> <span class="nb">String</span><span class="p">?</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">    <span class="k">switch</span> <span class="n">ReconNative</span><span class="p">.</span><span class="n">string</span><span class="p">(.</span><span class="n">title</span><span class="p">,</span> <span class="n">of</span><span class="p">:</span> <span class="n">window</span><span class="p">)</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">    <span class="k">case</span> <span class="p">.</span><span class="n">value</span><span class="p">(</span><span class="kd">let</span> <span class="nv">title</span><span class="p">):</span> <span class="n">title</span>
+</span></span><span class="line"><span class="cl">    <span class="k">case</span> <span class="p">.</span><span class="n">unavailable</span><span class="p">,</span> <span class="p">.</span><span class="n">failed</span><span class="p">:</span> <span class="kc">nil</span>
+</span></span><span class="line"><span class="cl">    <span class="p">}</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span></span></span></code></pre></div><p><code>.unavailable</code> means the object does not have the value; <code>.failed</code> means reading it failed, including by raising an exception. Keep the distinction in your result models, as Recon&rsquo;s AppKit observations do. Accessors are an allowlist: there is no accessor that takes a selector, key path, or expression, and a caller can never supply one. Adding an accessor family is a change to the SDK&rsquo;s native support, not something an extension does for itself. <code>ReconNativeSupport</code> is for actions that run inside an inspected application; the rest of the SDK does not import AppKit.</p>
+<h3 id="test-with-swift-testing">Test with Swift Testing <a class="heading-anchor" href="#test-with-swift-testing" aria-label="Link to this section" data-pagefind-ignore>#</a></h3>
+<p>Test an extension with ordinary Swift tools. <code>ReconExtensionTesting</code> provides <code>ReconTestHost</code>, which assembles your extension the way the helper does and runs each invocation through the real runtime: input validation, isolation, error classification, and encoding.</p>
+<p>The runtime validates inputs against their schema, but it does not re-check results. Every result <code>ReconTestHost</code> returns has been checked against the action&rsquo;s published schema, and a result that does not match throws <code>ReconSchemaMismatch</code> and fails the test. This is how a <code>CodingKeys</code> or custom codec that disagrees with its schema is caught, so give each action tests that exercise the shapes its results can take.</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-swift" data-lang="swift"><span class="line"><span class="cl"><span class="kd">import</span> <span class="nc">ReconExtensionTesting</span>
+</span></span><span class="line"><span class="cl"><span class="kd">import</span> <span class="nc">Testing</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="p">@</span><span class="n">testable</span> <span class="kd">import</span> <span class="nc">Demo</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="p">@</span><span class="n">Test</span> <span class="kd">func</span> <span class="nf">greetsByName</span><span class="p">()</span> <span class="kr">throws</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">    <span class="kd">let</span> <span class="nv">host</span> <span class="p">=</span> <span class="k">try</span> <span class="n">ReconTestHost</span><span class="p">(</span><span class="n">Demo</span><span class="p">.</span><span class="n">reconExtension</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="kd">let</span> <span class="nv">greeting</span> <span class="p">=</span> <span class="k">try</span> <span class="n">host</span><span class="p">.</span><span class="n">invoke</span><span class="p">(</span><span class="s">&#34;greeting&#34;</span><span class="p">,</span> <span class="p">#</span><span class="s">&#34;{&#34;</span><span class="n">name</span><span class="s">&#34;:&#34;</span><span class="n">Ada</span><span class="s">&#34;,&#34;</span><span class="n">excited</span><span class="s">&#34;:true}&#34;</span><span class="p">#).</span><span class="n">decode</span><span class="p">(</span><span class="n">Greeting</span><span class="p">.</span><span class="kc">self</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="p">#</span><span class="n">expect</span><span class="p">(</span><span class="n">greeting</span> <span class="p">==</span> <span class="n">Greeting</span><span class="p">(</span><span class="n">message</span><span class="p">:</span> <span class="s">&#34;Hello, Ada&#34;</span><span class="p">,</span> <span class="n">excited</span><span class="p">:</span> <span class="kc">true</span><span class="p">))</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="p">@</span><span class="n">Test</span> <span class="kd">func</span> <span class="nf">rejectsAnEmptyName</span><span class="p">()</span> <span class="kr">throws</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">    <span class="kd">let</span> <span class="nv">host</span> <span class="p">=</span> <span class="k">try</span> <span class="n">ReconTestHost</span><span class="p">(</span><span class="n">Demo</span><span class="p">.</span><span class="n">reconExtension</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="p">#</span><span class="n">expect</span><span class="p">(</span><span class="k">try</span> <span class="n">host</span><span class="p">.</span><span class="n">invoke</span><span class="p">(</span><span class="s">&#34;greeting&#34;</span><span class="p">,</span> <span class="p">#</span><span class="s">&#34;{&#34;</span><span class="n">name</span><span class="s">&#34;:&#34;&#34;}&#34;</span><span class="p">#).</span><span class="n">failure</span><span class="p">?.</span><span class="n">code</span> <span class="p">==</span> <span class="s">&#34;INVALID_ARGUMENT&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span></span></span></code></pre></div><p>Call <code>invoke</code> from a test that is not <code>@MainActor</code>: it waits for the action, and a <code>@MainActor</code> action needs the main thread to be free. <code>ReconTestHost</code> rejects two extensions with the same identifier, exactly as the helper&rsquo;s assembly does; equal action names in different extensions are fine.</p>
+<h3 id="assemble-the-extension-into-the-helper">Assemble the extension into the helper <a class="heading-anchor" href="#assemble-the-extension-into-the-helper" aria-label="Link to this section" data-pagefind-ignore>#</a></h3>
+<p>Recon ships extensions inside its target helper; there is no plugin directory and no runtime installation. Add your extension&rsquo;s package as a dependency of the helper package in <code>helper/Package.swift</code>, and add its descriptor to the explicit list in <code>helper/Sources/ReconHelper/Assembly.swift</code>:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-swift" data-lang="swift"><span class="line"><span class="cl"><span class="kd">let</span> <span class="nv">assembledExtensions</span> <span class="p">=</span> <span class="p">[</span><span class="n">AppKitInspector</span><span class="p">.</span><span class="n">reconExtension</span><span class="p">,</span> <span class="n">Demo</span><span class="p">.</span><span class="n">reconExtension</span><span class="p">]</span></span></span></code></pre></div><p>Then build the universal helper and its build identity:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-sh" data-lang="sh"><span class="line"><span class="cl">mise run helper:build</span></span></code></pre></div><p>The build identity covers your sources, the resolved package versions, the compiler, linker, and SDK, and the build configuration, but not the checkout path or the time. A helper only talks to the <code>recon</code> built with the same identity, and an application that already has an older helper loaded must be restarted before it can use the new one.</p>
+<h3 id="expose-an-action-as-a-command">Expose an action as a command <a class="heading-anchor" href="#expose-an-action-as-a-command" aria-label="Link to this section" data-pagefind-ignore>#</a></h3>
+<p>Exporting an action does not create a command. Recon&rsquo;s command registry decides which actions the CLI reaches, with what arguments, help, schemas, effects, and errors. The existing <code>recon ui windows --session</code> and <code>recon ui view tree</code>, <code>node</code>, <code>find</code>, and <code>fonts</code> commands map to the AppKit actions <code>windows</code>, <code>tree</code>, <code>node</code>, <code>find</code>, and <code>fonts</code>. A new public command for another action needs its own design.</p>
+<h2 id="worked-example">Worked example <a class="heading-anchor" href="#worked-example" aria-label="Link to this section" data-pagefind-ignore>#</a></h2>
+<p>A package with an extension target <code>Demo</code> that depends on the SDK&rsquo;s <code>ReconExtension</code> product, and a test target that depends on <code>Demo</code> and <code>ReconExtensionTesting</code>:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-swift" data-lang="swift"><span class="line"><span class="cl"><span class="kd">import</span> <span class="nc">ReconExtension</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="p">@</span><span class="n">ReconModel</span>
+</span></span><span class="line"><span class="cl"><span class="kd">struct</span> <span class="nc">Greeting</span><span class="p">:</span> <span class="n">Codable</span><span class="p">,</span> <span class="nb">Equatable</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">    <span class="kd">let</span> <span class="nv">message</span><span class="p">:</span> <span class="nb">String</span>
+</span></span><span class="line"><span class="cl">    <span class="kd">var</span> <span class="nv">excited</span><span class="p">:</span> <span class="nb">Bool</span><span class="p">?</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="p">@</span><span class="n">ReconExports</span><span class="p">(</span><span class="s">&#34;demo&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="kd">enum</span> <span class="nc">Demo</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">    <span class="p">@</span><span class="n">ReconAction</span>
+</span></span><span class="line"><span class="cl">    <span class="kd">static</span> <span class="kd">func</span> <span class="nf">greeting</span><span class="p">(</span><span class="kc">_</span> <span class="n">name</span><span class="p">:</span> <span class="nb">String</span><span class="p">,</span> <span class="n">excited</span><span class="p">:</span> <span class="nb">Bool</span> <span class="p">=</span> <span class="kc">false</span><span class="p">)</span> <span class="kr">throws</span> <span class="p">-&gt;</span> <span class="n">Greeting</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">        <span class="k">guard</span> <span class="o">!</span><span class="n">name</span><span class="p">.</span><span class="bp">isEmpty</span> <span class="k">else</span> <span class="p">{</span> <span class="k">throw</span> <span class="n">ReconActionError</span><span class="p">.</span><span class="n">invalidArgument</span><span class="p">(</span><span class="s">&#34;name must not be empty&#34;</span><span class="p">)</span> <span class="p">}</span>
+</span></span><span class="line"><span class="cl">        <span class="k">return</span> <span class="n">Greeting</span><span class="p">(</span><span class="n">message</span><span class="p">:</span> <span class="s">&#34;Hello, </span><span class="si">\(</span><span class="n">name</span><span class="si">)</span><span class="s">&#34;</span><span class="p">,</span> <span class="n">excited</span><span class="p">:</span> <span class="n">excited</span> <span class="p">?</span> <span class="kc">true</span> <span class="p">:</span> <span class="kc">nil</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="p">}</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span></span></span></code></pre></div><p>Invoking <code>greeting</code> with <code>{&quot;name&quot;:&quot;Ada&quot;}</code> answers <code>{&quot;message&quot;:&quot;Hello, Ada&quot;}</code>: <code>excited</code> is <code>nil</code>, so it is absent rather than <code>null</code>. The published input schema is <code>{&quot;type&quot;:&quot;object&quot;,&quot;properties&quot;:{&quot;name&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;excited&quot;:{&quot;type&quot;:&quot;boolean&quot;}},&quot;required&quot;:[&quot;name&quot;],&quot;additionalProperties&quot;:false}</code>. Invoking it with <code>{&quot;name&quot;:&quot;Ada&quot;,&quot;shout&quot;:true}</code> fails with <code>INVALID_ARGUMENT</code> before the function runs, because <code>shout</code> is not a parameter.</p>
+<h2 id="limits-and-edge-cases">Limits and edge cases <a class="heading-anchor" href="#limits-and-edge-cases" aria-label="Link to this section" data-pagefind-ignore>#</a></h2>
+<ul>
+<li>An action must be a <code>static</code> function in the body of its <code>@ReconExports</code> type. A free function, an instance method, or an action declared in an <code>extension</code> of the namespace is a compile error rather than an action that is silently not exported.</li>
+<li>Two annotated functions with the same base name in one extension are a compile error, even when their parameters differ. Variadic, <code>inout</code>, and generic actions are not supported.</li>
+<li>A type without <code>Codable</code> conformance or a schema fails to compile with the type named, for example <code>static method 'of' requires that 'Date' conform to 'ReconSchema'</code>.</li>
+<li>Members are never <code>null</code> unless a schema says so. An optional property is absent when <code>nil</code>; elements of an array of optionals, such as <code>[String?]</code>, can be <code>null</code>.</li>
+<li>The order of members in an encoded object is not significant and is not stable; compare decoded values, not JSON text.</li>
+<li>Encoding and decoding, including your custom codec code, run with the action&rsquo;s own isolation, deadline, and exception rules. <code>Codable</code> does not make an Objective-C getter safe to call.</li>
+<li>Extensions are trusted code compiled into the helper. Using the SDK grants no access beyond what the helper&rsquo;s session already allows, and the action set is fixed when the helper is built: a client cannot name an action that was not exported, a selector, or code to run.</li>
+</ul>
+
+<p class="source-link" data-pagefind-ignore><a href="https://github.com/markmals/recon/blob/main/guides/swift-extension-sdk.md">View source</a></p>
+
+  </article>
+<aside class="toc" aria-label="On this page">
+  <p class="toc__title">On this page</p>
+  <nav id="TableOfContents">
+  <ul>
+    <li><a href="#what-it-does">What it does</a></li>
+    <li><a href="#before-you-start">Before you start</a></li>
+    <li><a href="#how-to-use-it">How to use it</a>
+      <ul>
+        <li><a href="#describe-your-data-with-codable-models">Describe your data with Codable models</a></li>
+        <li><a href="#export-actions-from-a-namespace">Export actions from a namespace</a></li>
+        <li><a href="#use-the-context-for-deadlines-and-cancellation">Use the context for deadlines and cancellation</a></li>
+        <li><a href="#choose-isolation">Choose isolation</a></li>
+        <li><a href="#read-native-objects-only-through-native-support-accessors">Read native objects only through native-support accessors</a></li>
+        <li><a href="#test-with-swift-testing">Test with Swift Testing</a></li>
+        <li><a href="#assemble-the-extension-into-the-helper">Assemble the extension into the helper</a></li>
+        <li><a href="#expose-an-action-as-a-command">Expose an action as a command</a></li>
+      </ul>
+    </li>
+    <li><a href="#worked-example">Worked example</a></li>
+    <li><a href="#limits-and-edge-cases">Limits and edge cases</a></li>
+  </ul>
+</nav>
+</aside>
+
+</div>
+
+    </main><footer class="site-footer">
+  <span>Recon</span>
+  <a href="https://github.com/markmals/recon">Repository</a>
+</footer>
+<dialog class="search" aria-label="Search" data-search-base="/recon/pr-preview/pr-100/" data-search-bundle="/recon/pr-preview/pr-100/pagefind/">
+  <div class="search__ui" id="search-ui"></div>
+  <p class="search__unavailable" hidden>Search runs over a built site. Build it with <code>mise run docs:build</code> and serve <code>docs/public</code>.</p>
+</dialog>
+
+  </body>
+</html>
