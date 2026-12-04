@@ -13,9 +13,9 @@ members = [
 ]
 
 [workspace.package]
-# Changesets owns this version: `mise run version` copies it here from package.json
-# (tools/sync-version.ts), and `node tools/sync-version.ts --check` fails CI when the
-# two drift. Never edit it by hand.
+# Knope owns this version: the release pull request sets it, the workspace members' entries in
+# Cargo.lock, and CHANGELOG.md from the change files in .changeset/ (knope.toml). Never edit it
+# by hand.
 version = "0.3.0"
 edition = "2024"
 license = "MIT"
