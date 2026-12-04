@@ -2,11 +2,11 @@
 id: decision.0005
 title: Homebrew Builds Keep Recon's Ad-Hoc Privacy Identity
 status: accepted
-established-by: user.2026-10-29
-supersedes: [decision.0002]
 ---
 
 # Homebrew Builds Keep Recon's Ad-Hoc Privacy Identity
+
+Established at the owner's direction on 2026-10-29, without a proposal.
 
 ## Summary
 

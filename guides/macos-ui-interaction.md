@@ -1,7 +1,6 @@
 ---
 id: guide.macos-ui-interaction
 title: Interact with macOS Application UI
-describes: [proposal.0007]
 ---
 
 # Interact with macOS Application UI
@@ -13,6 +12,8 @@ Recon can click or scroll a selected window and send one key chord to a running 
 Interaction changes the target application, not the user's desktop. Recon watches the frontmost application, window order, active Space, real pointer, keyboard focus, and input counters throughout the operation. An operation that disturbs the user's work fails with `UI_INTERFERENCE`; Recon does not activate and restore an app, raise and lower a window, warp the pointer back, switch Spaces back, or retry the action automatically. A successful result reports the delivery mechanism and `outcome: "unverified"`: delivery is not proof that the application achieved the caller's larger goal.
 
 Hover, drag-and-drop, trackpad gestures, text insertion, held keys, key sequences, macros, arbitrary accessibility actions, and automatic retries are not provided.
+
+Its precise contract is specified in [macOS UI Interaction](../proposals/0007-macos-ui-interaction.md).
 
 ## How to use it
 

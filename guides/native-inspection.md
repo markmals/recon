@@ -1,7 +1,6 @@
 ---
 id: guide.native-inspection
 title: Inspect Native macOS UI
-describes: [proposal.0005, proposal.0007]
 ---
 
 # Inspect Native macOS UI
@@ -11,6 +10,8 @@ describes: [proposal.0005, proposal.0007]
 Recon can inspect a running macOS application's AppKit windows, views, cells, layers, layout, and observed fonts. `ui view` reads native objects through a Recon helper in the selected process. `ui ax tree` reads the separate Accessibility representation; `ui windows` reads WindowServer windows; `ui screenshot` captures pixels. An accessible control may correspond to several native objects, or to none that Recon can observe. `ui correlate` compares separate native and AX observations without turning a possible match into a shared identity.
 
 Native inspection requires an explicit `ui session`. External AX, window enumeration, and screenshot capture still work without one. The former AX command `recon ui tree` is rejected, including when given `--session`; replace it with `recon ui ax tree`. There is no top-level `ax` command or automatic AX-to-native fallback. Use `recon schema ui ax tree`, `recon schema ui view tree`, and the `recon ui session --help` group to inspect the installed command contract.
+
+Its precise contract is specified in [Native macOS Inspection](../proposals/0005-native-macos-inspection.md) and [macOS UI Interaction](../proposals/0007-macos-ui-interaction.md).
 
 ## How to use it
 

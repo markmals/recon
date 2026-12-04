@@ -1,7 +1,6 @@
 ---
 id: guide.swift-extension-sdk
 title: Write a Recon Extension in Swift
-describes: [proposal.0006]
 ---
 
 # Write a Recon Extension in Swift
@@ -13,6 +12,8 @@ Recon's Swift extension SDK lets a first-party extension expose ordinary Swift f
 Recon's own AppKit inspector is written this way. Its `windows`, `tree`, `node`, `find`, and `fonts` actions run inside the inspected application's helper and answer the existing `recon ui windows --session` and `recon ui view` commands with exactly the payloads those commands already published.
 
 The approach follows [Neon](https://neon-rs.dev/docs/functions/), which exports ordinary Rust functions to JavaScript: explicit exports, ordinary native-language functions, host-compatible data, and generated plumbing. It does not copy JavaScript values, garbage-collected handles, classes, promises, or callbacks, because Recon is a command-line host, not a JavaScript engine.
+
+Its precise contract is specified in [Idiomatic Extension SDKs](../proposals/0006-idiomatic-extension-sdks.md).
 
 ## Before you start
 

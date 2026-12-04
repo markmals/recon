@@ -2,11 +2,11 @@
 id: policy.0005
 title: UI Operations Never Interrupt the User
 status: active
-established-by: user.2026-11-07
-supersedes: [policy.0004]
 ---
 
 # UI Operations Never Interrupt the User
+
+Established at the owner's direction on 2026-11-07, without a proposal.
 
 ## Introduction
 
@@ -20,7 +20,7 @@ Once a request's prerequisites are established, a `ui` operation must not interr
 
 An agent investigating an application is useful only if the person can keep working while it does. Bringing the application forward, using it, and putting everything back looks harmless once the command returns, but for that moment the person's typing, clicking, or place on screen was taken from them. The interruption is the failure, and undoing it is a second interruption. A desktop that looks the same afterwards is no evidence that nothing happened while the operation ran.
 
-The previous record, [policy.0004](0004-ui-no-focus.md), stated this as a list of forbidden mechanisms. On 2026-11-07, while UI actions were being designed in [proposal.0007](../proposals/0007-macos-ui-interaction.md), that list forbade changes inside a background application that the person never experiences. The owner directed that the policy state the behaviour that matters and leave mechanisms to the designs that meet it.
+The previous record, [policy.0004](https://github.com/markmals/recon/blob/35daae689616366bee61bdfa8181b68c7fb803fd/policies/0004-ui-no-focus.md), stated this as a list of forbidden mechanisms. On 2026-11-07, while UI actions were being designed in [proposal.0007](../proposals/0007-macos-ui-interaction.md), that list forbade changes inside a background application that the person never experiences. The owner directed that the policy state the behaviour that matters and leave mechanisms to the designs that meet it.
 
 ## What it applies to
 

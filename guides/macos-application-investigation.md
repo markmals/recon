@@ -1,7 +1,6 @@
 ---
 id: guide.macos-application-investigation
 title: Investigate macOS Applications
-describes: [proposal.0001, proposal.0003, proposal.0004]
 ---
 
 # Investigate macOS Applications
@@ -9,6 +8,8 @@ describes: [proposal.0001, proposal.0003, proposal.0004]
 ## What it does
 
 Recon can list application bundles known to macOS, inspect one bundle and its running process IDs, and launch a selected bundle. `list` and `inspect` read metadata without opening an application, changing the foreground app, moving the pointer, or sending input. `launch` is an explicit action that can bring the selected app to the foreground. These commands do not inspect windows, controls, screenshots, or executable code.
+
+Its precise contract is specified in [macOS Application Investigation](../proposals/0001-macos-application-investigation.md), [Agent-Facing CLI Contract](../proposals/0003-agent-facing-cli-contract.md), and [Selective Observation Output](../proposals/0004-selective-observation-output.md).
 
 ## How to use it
 
