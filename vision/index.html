@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en">
+  <head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>A Vision for Recon · Recon</title>
+<meta name="description" content="The vision, change history, and guides of Recon.">
+<link rel="stylesheet" href="/recon/css/site.min.6858dcfd9ef536c6838cfcac556c73c4c9472c5186119967c658c25bd331e2b8.css" integrity="sha256-aFjc/Z71NsaDjPysVWxzxMlHLFGGEZlnxljCW9Mx4rg=">
+<script src="/recon/js/search.min.91c03ab0618e873fdf0408644ae4cec995e27513bfe7aefce72be2867e757830.js" integrity="sha256-kcA6sGGOhz/fBAhkSuTOyZXidRO/56785yvihn51eDA=" defer></script>
+
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+  <a class="site-header__brand" href="/recon/"><span>Recon</span>
+  </a>
+  <nav class="site-header__nav" aria-label="Main">
+    <a href="/recon/vision/" class="is-active" aria-current="page">Vision</a>
+    <a href="/recon/guides/">Guides</a>
+    <a href="/recon/proposals/">Change history</a>
+    <a href="/recon/policies/">Policies</a>
+    <a href="/recon/decisions/">Decisions</a>
+  </nav>
+  <button class="site-header__search" type="button" data-search-open aria-haspopup="dialog">
+    <span>Search</span><kbd>/</kbd>
+  </button>
+</header>
+
+    <main id="main">
+<div class="layout">
+
+  <article class="content" data-pagefind-body><h1 id="a-vision-for-recon">A Vision for Recon</h1>
+
+<h2 id="introduction">Introduction <a class="heading-anchor" href="#introduction" aria-label="Link to this section" data-pagefind-ignore>#</a></h2>
+<p>Recon is an agent-facing reverse-engineering workbench for researchers and developers who need to understand software from the evidence available to them. Its scope includes binaries and recovered code, running object and view hierarchies, web documents and styles, network activity, packaged resources, and public or private platform APIs. Investigation can answer a focused question about an application&rsquo;s implementation, appearance, data, or behavior without requiring a recreation project.</p>
+<p>Controlled experiments, behavioral specifications, and comparison with independent implementations remain important workflows within that scope. A useful answer says what was inspected or tried, what was found, and which evidence supports the claim, so another person or agent can challenge it. macOS is the first host; applications running on that host, in simulators, and on connected devices are distinct investigation targets.</p>
+<h2 id="current-capabilities">Current capabilities <a class="heading-anchor" href="#current-capabilities" aria-label="Link to this section" data-pagefind-ignore>#</a></h2>
+<p>Recon currently lists discovered and running macOS application bundles, inspects one bundle&rsquo;s metadata and running process IDs without activating it, and explicitly launches the selected bundle through its Rust CLI. It also observes a running macOS application without activating it, changing focus, or sending input: lists its windows, reads the accessibility tree of the application or of one window, including reachable windows on other Spaces, and captures one window to a PNG file. Those observations use Screen Recording and Accessibility permissions that belong to the locally signed <code>recon</code> executable rather than to the program that launched it.</p>
+<p>Recon can also establish an explicit, process-bound native inspection session and read a macOS application&rsquo;s AppKit windows, views, cells, layers, layout, and observed fonts. Native queries under <code>ui view</code>, accessibility queries under <code>ui ax</code>, shared WindowServer capture, and native/AX correlation preserve their separate evidence sources and identities. The current native scope is Apple silicon on macOS 26 and 27; cooperative and explicitly prepared research access have different prerequisites. Catalyst, UIKit, Simulator, and connected-device inspection remain future work.</p>
+<p>Recon can also act on a running macOS application without interrupting the person at the Mac. <code>ui click</code> presses an element through accessibility or sends window-addressed mouse clicks, <code>ui scroll</code> sends wheel input at an element or point, and <code>ui key</code> sends one key chord to a selected window after making it key inside the background target, through a session for Mac Catalyst. An interaction-aware guard fails any operation that changes the user&rsquo;s frontmost application, window order, Space, pointer, keyboard focus, or input, and a successful result reports delivery as unverified rather than claiming the application acted.</p>
+<p>Native capabilities are assembled into that one Rust CLI from focused capability crates. Logic that runs inside an inspected application is written in Swift against Recon&rsquo;s own extension SDK and compiled into the helper Recon releases with the CLI; the AppKit inspector is its first consumer. This is first-party assembly, not a plugin system: extensions are trusted code fixed at build time, and the only Objective-C left is the boundary that catches a target&rsquo;s exceptions. Building Recon from source requires one exact Apple Swift compiler build.</p>
+<p>The current <code>ui tree</code> spelling is retired. Accessibility trees use <code>recon ui ax tree</code>; native hierarchies use <code>recon ui view</code> with an explicit session. Binary analysis, other runtime inspection, web and Electron inspection, live network capture, asset extraction, private-API discovery, hover, drag-and-drop and trackpad-gesture input, experiments, behavioral specifications, verification, and persistent evidence remain future work.</p>
+<p>Agents can learn the CLI through built-in help, inspect each command&rsquo;s schema, constraints, and effects, and classify compact JSON errors by stable code. Build-version and execution-context reports identify the running binary; on macOS, context checks its own signing identity and permission state without requesting grants.</p>
+<p>Agents can list only running bundles and limit accessibility-tree depth. Application trees can also exclude the main menu bar without dropping status menus; unqualified trees still include menus. Tree nodes use one sparse encoding, and results distinguish requested narrowing from incomplete reads.</p>
+<h2 id="capability-map">Capability map <a class="heading-anchor" href="#capability-map" aria-label="Link to this section" data-pagefind-ignore>#</a></h2>
+<p>This map records the intended scope and its GitHub tracking. Only the current capabilities above are implemented. Open issues are capability briefs, not approved specifications, settled command syntax, or permission to change a target&rsquo;s security settings. Historical proposals retain the narrower intent under which their features shipped.</p>
+<table>
+	<thead>
+			<tr>
+					<th>Capability</th>
+					<th>Intended investigation</th>
+					<th>Tracking</th>
+			</tr>
+	</thead>
+	<tbody>
+			<tr>
+					<td>macOS applications and accessibility</td>
+					<td>Discover/inspect/launch apps; observe windows, AX trees, and screenshots; click, scroll, and send key chords to a selected window. Implemented.</td>
+					<td><a href="https://github.com/markmals/recon/issues/20">#20</a>, <a href="https://github.com/markmals/recon/issues/15">#15</a>, <a href="https://github.com/markmals/recon/issues/24">#24</a>, proposals 0001 through 0004 and 0007</td>
+			</tr>
+			<tr>
+					<td>Native binaries and managed code</td>
+					<td>Mach-O metadata, disassembly, decompilation, references, and .NET metadata/CIL.</td>
+					<td><a href="https://github.com/markmals/recon/issues/2">#2</a>, <a href="https://github.com/markmals/recon/issues/7">#7</a></td>
+			</tr>
+			<tr>
+					<td>Web and Electron</td>
+					<td>Live DOM hierarchy, CSSOM rules and cascade, computed styles/layout, scripts, modules, IPC, and network observations.</td>
+					<td><a href="https://github.com/markmals/recon/issues/4">#4</a>, <a href="https://github.com/markmals/recon/issues/5">#5</a></td>
+			</tr>
+			<tr>
+					<td>Native UI structure</td>
+					<td>Actual AppKit view/cell/layer hierarchies, fonts, constraints, materials, and SwiftUI backing boundaries; UIKit/Mac Catalyst hierarchy and UIKit screenshots/logs in Simulator/device investigations.</td>
+					<td><a href="https://github.com/markmals/recon/issues/44">#44</a>, <a href="https://github.com/markmals/recon/issues/55">#55</a>, <a href="https://github.com/markmals/recon/issues/40">#40</a>, <a href="https://github.com/markmals/recon/issues/41">#41</a></td>
+			</tr>
+			<tr>
+					<td>Native inspection access</td>
+					<td>Establish supported, process-scoped headless sessions for macOS, UIKit Simulator, and UIKit physical-device inspectors, with explicit prerequisites and lifecycle. Mac Catalyst compatibility is verified by its inspector on the macOS session foundation.</td>
+					<td><a href="https://github.com/markmals/recon/issues/51">#51</a>, <a href="https://github.com/markmals/recon/issues/52">#52</a>, <a href="https://github.com/markmals/recon/issues/53">#53</a>, <a href="https://github.com/markmals/recon/issues/55">#55</a></td>
+			</tr>
+			<tr>
+					<td>Runtime objects and interventions</td>
+					<td>Loaded classes, methods, properties, ivars, live objects/heap references; separately requested state changes and method calls.</td>
+					<td><a href="https://github.com/markmals/recon/issues/45">#45</a>, <a href="https://github.com/markmals/recon/issues/49">#49</a></td>
+			</tr>
+			<tr>
+					<td>In-process network activity</td>
+					<td>FLEX-style request/response and message history inside UIKit apps in the Simulator or on connected devices, and inside AppKit apps.</td>
+					<td><a href="https://github.com/markmals/recon/issues/42">#42</a>, <a href="https://github.com/markmals/recon/issues/43">#43</a>, <a href="https://github.com/markmals/recon/issues/48">#48</a></td>
+			</tr>
+			<tr>
+					<td>Saved network evidence</td>
+					<td>HAR/SAZ requests and exposed bodies; packet fields, filters, and summaries. These are distinct from in-process acquisition.</td>
+					<td><a href="https://github.com/markmals/recon/issues/6">#6</a>, <a href="https://github.com/markmals/recon/issues/11">#11</a>, <a href="https://github.com/markmals/recon/issues/12">#12</a></td>
+			</tr>
+			<tr>
+					<td>Packages, images, and icons</td>
+					<td>Inventory/extract bundle resources and supported asset-catalog variants; inspect/export accessible runtime images with their different provenance.</td>
+					<td><a href="https://github.com/markmals/recon/issues/13">#13</a></td>
+			</tr>
+			<tr>
+					<td>Platform APIs and SDK knowledge</td>
+					<td>Discover installed private-framework declarations and shared-cache metadata; separately query public SDK symbols/availability and source-attributed framework patterns.</td>
+					<td><a href="https://github.com/markmals/recon/issues/46">#46</a>, <a href="https://github.com/markmals/recon/issues/47">#47</a></td>
+			</tr>
+			<tr>
+					<td>Application-local state</td>
+					<td>Bundle/container files, live and persisted preferences, SQLite evidence, and app logs, with explicit source/access boundaries.</td>
+					<td><a href="https://github.com/markmals/recon/issues/3">#3</a>, <a href="https://github.com/markmals/recon/issues/50">#50</a></td>
+			</tr>
+			<tr>
+					<td>Process behavior</td>
+					<td>PTY interaction, terminal output, exit behavior, filesystem effects, and run comparisons.</td>
+					<td><a href="https://github.com/markmals/recon/issues/14">#14</a></td>
+			</tr>
+			<tr>
+					<td>Platform control</td>
+					<td>Explicit macOS UI input; Simulator lifecycle, settings, data, and input; supported physical-device/app operations.</td>
+					<td><a href="https://github.com/markmals/recon/issues/24">#24</a>, <a href="https://github.com/markmals/recon/issues/38">#38</a>, <a href="https://github.com/markmals/recon/issues/39">#39</a></td>
+			</tr>
+			<tr>
+					<td>Windows</td>
+					<td>Application investigation, UI observation, and explicit input under Windows-specific contracts.</td>
+					<td><a href="https://github.com/markmals/recon/issues/21">#21</a>, <a href="https://github.com/markmals/recon/issues/16">#16</a>, <a href="https://github.com/markmals/recon/issues/25">#25</a></td>
+			</tr>
+			<tr>
+					<td>Android</td>
+					<td>Device/emulator investigation, APK code, and decoded resources.</td>
+					<td><a href="https://github.com/markmals/recon/issues/9">#9</a>, <a href="https://github.com/markmals/recon/issues/8">#8</a>, <a href="https://github.com/markmals/recon/issues/10">#10</a></td>
+			</tr>
+			<tr>
+					<td>Investigation workflows</td>
+					<td>Bounded discovery, experiments, behavioral specification/comparison, and durable evidence across sessions.</td>
+					<td><a href="https://github.com/markmals/recon/issues/17">#17</a>, <a href="https://github.com/markmals/recon/issues/18">#18</a>, <a href="https://github.com/markmals/recon/issues/19">#19</a>, <a href="https://github.com/markmals/recon/issues/23">#23</a></td>
+			</tr>
+	</tbody>
+</table>
+<p>In-process network inspection observes the application APIs that are instrumented, including request/response bodies those APIs expose for HTTPS. It is different from capturing encrypted packets on a host or device interface. Neither technique establishes complete coverage of every networking stack, process, or time interval. Likewise, exporting a runtime image does not recover every original resource or every compiled asset-catalog variant.</p>
+<p>GitHub&rsquo;s blocking relationships record completion prerequisites; other issue cross-references can describe related capabilities or integration points without imposing whole-feature sequencing. The session issues isolate access already required by individual native inspectors. Static portions of mixed static/live issues can proceed before live-access prerequisites finish. UIKit briefs that do not yet select Simulator or physical-device support must record that choice and its session prerequisite when their proposals define supported targets.</p>
+<h2 id="prior-art-and-intended-lineage">Prior art and intended lineage <a class="heading-anchor" href="#prior-art-and-intended-lineage" aria-label="Link to this section" data-pagefind-ignore>#</a></h2>
+<p><a href="https://github.com/markmals/apple-platform-tools/tree/3e587d4f0f7a5c771234fdf52ac409b6d58a65ff">apple-platform-tools</a> supplies source-backed precedents for native AppKit/runtime inspection, Mach-O reads, private-framework header extraction, public SDK symbol queries, and curated framework-pattern search. Its <code>redump</code> disassembler work stops at backend detection, and some advertised heap/pointer-safety machinery is unfinished. SDK declarations, static framework metadata, and classes loaded in a live target answer different questions. Source inspection establishes these implementation boundaries; this alignment pass did not run or validate those tools.</p>
+<p><a href="https://github.com/markmals/flexscope/tree/144d50b82462e1a328123794a21ddcce8d92e811">flexscope&rsquo;s checked-in plan</a> is specification-only and concentrates on AppKit view/runtime inspection. The owner&rsquo;s clarification on 2026-10-27 establishes the broader intended lineage: Flexscope was to expose functionality from <a href="https://github.com/FLEXTool/FLEX/tree/dac6130e0c7aca0bbf7ff8c0b57ba284776bfdff">FLEX</a>, initially through a more composable upstream library, then by rebuilding the needed functionality after the maintainer declined that direction. The checked-in Flexscope scope does not bound that intended work.</p>
+<p><a href="https://github.com/FLEXTool/FLEX/pull/740">FLEX PR #740</a>, authored by the owner, proposed a separate headless AppKit walker and is closed without merging. It explicitly excluded the core-engine split. The maintainer discussion above is owner-provided history; the public PR does not contain that discussion. Recon&rsquo;s direction does not depend on reviving the PR or persuading FLEX to become a composable library.</p>
+<p>FLEX itself provides concrete UIKit prior art beyond the walker: <a href="https://github.com/FLEXTool/FLEX/blob/dac6130e0c7aca0bbf7ff8c0b57ba284776bfdff/Classes/Network/PonyDebugger/FLEXNetworkObserver.m">in-process network observation</a>, transaction/body recording, object/heap exploration, runtime editing and method calls, defaults, database and log inspection, <a href="https://github.com/FLEXTool/FLEX/blob/dac6130e0c7aca0bbf7ff8c0b57ba284776bfdff/Classes/GlobalStateExplorers/FileBrowser/FLEXFileBrowserController.m">bundle/container browsing and file sharing</a>, and <a href="https://github.com/FLEXTool/FLEX/blob/dac6130e0c7aca0bbf7ff8c0b57ba284776bfdff/Classes/ObjectExplorers/Sections/Shortcuts/FLEXImageShortcuts.m">runtime image inspection/export</a>. These inform native, headless Recon capabilities for UIKit and AppKit. They establish partial resource-extraction precedent, not a complete compiled-asset extractor or an existing AppKit port. Reuse must respect the relevant source licenses, including <a href="https://github.com/FLEXTool/FLEX/blob/dac6130e0c7aca0bbf7ff8c0b57ba284776bfdff/LICENSE">FLEX&rsquo;s distribution restrictions</a>.</p>
+<p>Embedding inspection code in a cooperative app, attaching to a running app, and accessing a protected third-party or system app have different prerequisites. FLEX running inside an iOS app does not establish arbitrary-device injection; Flexscope&rsquo;s dedicated research-machine assumptions do not authorize changes to Recon users&rsquo; machines. Each feature proposal must ground its supported targets, effects, and verification independently.</p>
+<h2 id="goals">Goals <a class="heading-anchor" href="#goals" aria-label="Link to this section" data-pagefind-ignore>#</a></h2>
+<ul>
+<li>Make feature discovery systematic: find candidate behaviors, distinguish observations from hypotheses, and keep unanswered questions visible.</li>
+<li>Inspect software structure and implementation directly: code, native objects and views, DOM/CSSOM, protocols, files, assets, and platform APIs are all valid subjects of reverse engineering.</li>
+<li>Make focused inspection useful on its own, with machine-readable results and provenance that can later participate in a larger investigation.</li>
+<li>Make controlled experiments repeatable enough to isolate the effect of an input, environment change, or action sequence on the reference application&rsquo;s behavior.</li>
+<li>Turn observed behavior into precise specifications that can be tested against an independent implementation.</li>
+<li>Make differential verification explain agreements and disagreements with the reference, including the evidence behind each conclusion.</li>
+<li>Preserve observations, artifacts, conditions, and provenance across agent sessions so findings can be revisited rather than rediscovered.</li>
+</ul>
+<h2 id="minimum-viable-product">Minimum viable product <a class="heading-anchor" href="#minimum-viable-product" aria-label="Link to this section" data-pagefind-ignore>#</a></h2>
+<p>The existing minimum viable product milestone completes a bounded behavioral investigation of reference applications running on macOS through the Rust CLI: native macOS applications, Electron applications, and web applications in a browser. An agent can enumerate an application, discover multiple feature entry points and contextual prerequisites, resume its session with evidence intact, run a parameterized JSONC experiment, and turn the observations into a behavioral specification. It can execute equivalent behavior against a reference and an independent implementation, reporting matches, meaningful discrepancies, and inconclusive comparisons. SQLite stores structured records and content-addressed storage keeps larger artifacts; every claim remains traceable to observations, conditions, application versions, and the experiment that supports it.</p>
+<p>The minimum proves the behavioral investigation loop on purpose-built macOS fixtures for native, Electron, and web applications. It is one bounded milestone within the broader reverse-engineering vision, not the definition of every useful Recon capability. Specialized inspections can deliver value before that loop is complete. Adapters and analysis providers must report unavailable capabilities and permission failures explicitly. iOS Simulator, connected iOS devices, Windows, Android, and other target environments require their own proposals and are outside this existing minimum; running their tools from a Mac does not make them macOS applications.</p>
+<h2 id="design-principles">Design principles <a class="heading-anchor" href="#design-principles" aria-label="Link to this section" data-pagefind-ignore>#</a></h2>
+<ul>
+<li><strong>Evidence before confidence.</strong> Keep raw observations, conditions, and interpretations distinguishable; a behavioral claim must point back to the experiment that supports it.</li>
+<li><strong>Control before coverage.</strong> Prefer a small experiment with a clear baseline and variation over broad but ambiguous capture. When they conflict, reproducibility takes precedence over the number of explored features.</li>
+<li><strong>Agents can inspect the whole trail.</strong> Favor a Rust CLI and structured, durable experiment and result records that an agent can read, write, and revisit without relying on transient chat history. Human readers need the same trail to be legible.</li>
+<li><strong>Capabilities determine integration boundaries.</strong> Recon owns a coherent CLI, targeting, capability discovery, and evidence contracts. It can implement native inspection capabilities and use external providers where they fit. REA remains a candidate analysis provider, especially for binary and artifact workflows; it is neither a prerequisite for every inspection nor the definition of Recon&rsquo;s scope. Disassembler integration should reuse mature engines rather than require Recon to build a new decompiler.</li>
+<li><strong>Different evidence stays distinguishable.</strong> An accessibility node, a native view object, a DOM node, and a CSS rule describe different aspects of an interface. SDK declarations, metadata extracted from a binary, and APIs observed in a running process likewise establish different facts. Correlate them without presenting one as another.</li>
+<li><strong>Inspection effects are explicit.</strong> Reading files, querying another process, loading a framework, attaching a debugger, injecting code, intercepting traffic, and changing a target have different prerequisites and effects. Report those boundaries; a research tool&rsquo;s prior authorization to weaken security does not transfer to Recon.</li>
+<li><strong>Uncertainty stays explicit.</strong> A mismatch is a finding to investigate, not proof that either the reference or independent implementation is wrong. Report missing evidence and environmental differences rather than manufacture agreement.</li>
+</ul>
+<h2 id="beyond-the-minimum">Beyond the minimum <a class="heading-anchor" href="#beyond-the-minimum" aria-label="Link to this section" data-pagefind-ignore>#</a></h2>
+<ul>
+<li>Investigation of iOS apps in the Simulator and on connected physical devices, including UIKit hierarchy/runtime inspection, application data/resources, and in-process network activity. Device management and simulator lifecycle are separate capabilities with different access constraints.</li>
+<li>Investigation on Windows, Android, and other platforms. Each target environment needs its own grounding of installation, running instances, observation, and control.</li>
+<li>Broader discovery across complex third-party applications and reusable experiments spanning multiple application families, once the macOS fixture loop is reliable.</li>
+<li>Native, headless capabilities informed by apple-platform-tools, Flexscope&rsquo;s intended FLEX-derived functionality, and FLEX itself, alongside integrations with REA, re-cli, or winctl/winctl-win where suitable. Prior art informs capabilities; its command layout, GUI, dependencies, security posture, and unfinished promises are not inherited requirements.</li>
+<li>Authenticated remote hosts and optional MCP integration, after local CLI investigations can be reproduced reliably.</li>
+</ul>
+<h2 id="non-goals">Non-goals <a class="heading-anchor" href="#non-goals" aria-label="Link to this section" data-pagefind-ignore>#</a></h2>
+<ul>
+<li>An autonomous coding agent or application generator. Recon supplies evidence and tools to an external agent rather than choosing and implementing a recreation on its behalf.</li>
+<li>A guarantee of recovering original source code or producing a faithful clone. Disassembly, decompilation, metadata extraction, and direct implementation inspection are in scope; their outputs must retain uncertainty and must not be presented as the original source.</li>
+<li>Exhaustive, unattended exploration of every application. The initial value comes from a traceable investigation of a bounded behavior, where an agent or researcher can choose and revise the question.</li>
+<li>Treating one observation or a passing comparison as a universal specification. Platform, version, state, and experimental conditions limit what the evidence establishes.</li>
+<li>Unconditional access to every target or automatic weakening of host or device protections. Unsupported attachment, unavailable inspection interfaces, and encrypted or inaccessible evidence must be reported honestly.</li>
+</ul>
+<h2 id="revision-history">Revision history <a class="heading-anchor" href="#revision-history" aria-label="Link to this section" data-pagefind-ignore>#</a></h2>
+<table>
+	<thead>
+			<tr>
+					<th>Date</th>
+					<th>Change</th>
+					<th>Related proposal</th>
+			</tr>
+	</thead>
+	<tbody>
+			<tr>
+					<td>2026-10-14</td>
+					<td>Created the initial project vision.</td>
+					<td>N/A</td>
+			</tr>
+			<tr>
+					<td>2026-10-15</td>
+					<td>Added macOS application investigation through the Rust CLI.</td>
+					<td>proposal.0001</td>
+			</tr>
+			<tr>
+					<td>2026-10-15</td>
+					<td>Limited the minimum viable product to macOS, including Electron and web applications; moved Windows and Android beyond it.</td>
+					<td>N/A</td>
+			</tr>
+			<tr>
+					<td>2026-10-15</td>
+					<td>Added macOS UI observation of windows, accessibility trees, and window screenshots.</td>
+					<td>proposal.0002</td>
+			</tr>
+			<tr>
+					<td>2026-10-27</td>
+					<td>Added runtime command discovery, typed JSON errors, build provenance, and preflight-only execution-context reporting.</td>
+					<td>proposal.0003</td>
+			</tr>
+			<tr>
+					<td>2026-10-27</td>
+					<td>Added running-only application listing, depth and main-menu narrowing, and sparse tree output with explicit completeness markers.</td>
+					<td>proposal.0004</td>
+			</tr>
+			<tr>
+					<td>2026-10-27</td>
+					<td>Clarified reverse engineering across code, runtime/UI structure, web styles, network activity, resources, and platform APIs; retained behavioral verification as one workflow and distinguished the existing macOS minimum from the broader scope.</td>
+					<td>Owner clarification; no feature implementation approval</td>
+			</tr>
+			<tr>
+					<td>2026-10-27</td>
+					<td>Recorded FLEX-derived UIKit/AppKit network, resource, runtime, and application-state scope; distinguished the owner&rsquo;s intended reimplementation from the unbuilt Flexscope checkout and closed AppKit-walker PR #740; linked capability families to GitHub issues.</td>
+					<td>Owner clarification; no feature implementation approval</td>
+			</tr>
+			<tr>
+					<td>2026-10-29</td>
+					<td>Added process-bound native AppKit inspection sessions, native view/cell/layer/layout/font queries, the <code>ui ax</code> migration, and native/AX correlation with shared no-focus behavior.</td>
+					<td>proposal.0005</td>
+			</tr>
+			<tr>
+					<td>2026-11-01</td>
+					<td>Recorded the extension architecture: focused Rust capability crates, a Swift extension SDK, and the AppKit inspector rebuilt on it inside the helper, with no new user-visible capability.</td>
+					<td>proposal.0006</td>
+			</tr>
+			<tr>
+					<td>2026-11-15</td>
+					<td>Added window-targeted clicks, scrolling, and key chords under an interaction-aware guard, including session-backed Mac Catalyst key chords.</td>
+					<td>proposal.0007</td>
+			</tr>
+			<tr>
+					<td>2026-11-16</td>
+					<td>Extended the native inspection scope from macOS 27 to macOS 26 and 27.</td>
+					<td>N/A</td>
+			</tr>
+	</tbody>
+</table>
+
+<p class="source-link" data-pagefind-ignore><a href="https://github.com/markmals/recon/blob/main/VISION.md">View source</a></p>
+
+  </article>
+<aside class="toc" aria-label="On this page">
+  <p class="toc__title">On this page</p>
+  <nav id="TableOfContents">
+  <ul>
+    <li><a href="#introduction">Introduction</a></li>
+    <li><a href="#current-capabilities">Current capabilities</a></li>
+    <li><a href="#capability-map">Capability map</a></li>
+    <li><a href="#prior-art-and-intended-lineage">Prior art and intended lineage</a></li>
+    <li><a href="#goals">Goals</a></li>
+    <li><a href="#minimum-viable-product">Minimum viable product</a></li>
+    <li><a href="#design-principles">Design principles</a></li>
+    <li><a href="#beyond-the-minimum">Beyond the minimum</a></li>
+    <li><a href="#non-goals">Non-goals</a></li>
+    <li><a href="#revision-history">Revision history</a></li>
+  </ul>
+</nav>
+</aside>
+
+</div>
+
+    </main><footer class="site-footer">
+  <span>Recon</span>
+  <a href="https://github.com/markmals/recon">Repository</a>
+</footer>
+<dialog class="search" aria-label="Search" data-search-base="/recon/" data-search-bundle="/recon/pagefind/">
+  <div class="search__ui" id="search-ui"></div>
+  <p class="search__unavailable" hidden>Search runs over a built site. Build it with <code>mise run docs:build</code> and serve <code>docs/public</code>.</p>
+</dialog>
+
+  </body>
+</html>

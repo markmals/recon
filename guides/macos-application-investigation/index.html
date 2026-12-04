@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+  <head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Investigate macOS Applications · Recon</title>
+<meta name="description" content="The vision, change history, and guides of Recon.">
+<link rel="stylesheet" href="/recon/css/site.min.6858dcfd9ef536c6838cfcac556c73c4c9472c5186119967c658c25bd331e2b8.css" integrity="sha256-aFjc/Z71NsaDjPysVWxzxMlHLFGGEZlnxljCW9Mx4rg=">
+<script src="/recon/js/search.min.91c03ab0618e873fdf0408644ae4cec995e27513bfe7aefce72be2867e757830.js" integrity="sha256-kcA6sGGOhz/fBAhkSuTOyZXidRO/56785yvihn51eDA=" defer></script>
+
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+  <a class="site-header__brand" href="/recon/"><span>Recon</span>
+  </a>
+  <nav class="site-header__nav" aria-label="Main">
+    <a href="/recon/vision/">Vision</a>
+    <a href="/recon/guides/" class="is-active">Guides</a>
+    <a href="/recon/proposals/">Change history</a>
+    <a href="/recon/policies/">Policies</a>
+    <a href="/recon/decisions/">Decisions</a>
+  </nav>
+  <button class="site-header__search" type="button" data-search-open aria-haspopup="dialog">
+    <span>Search</span><kbd>/</kbd>
+  </button>
+</header>
+
+    <main id="main">
+<div class="layout">
+<nav class="sidebar" aria-label="Guides">
+  <a class="sidebar__section" href="/recon/guides/">Guides</a>
+  <ul>
+    <li><a href="/recon/guides/cli-contract/">Discover and Diagnose Recon</a></li>
+    <li><a href="/recon/guides/native-inspection/">Inspect Native macOS UI</a></li>
+    <li><a href="/recon/guides/macos-ui-interaction/">Interact with macOS Application UI</a></li>
+    <li><a href="/recon/guides/macos-application-investigation/" aria-current="page">Investigate macOS Applications</a></li>
+    <li><a href="/recon/guides/macos-ui-observation/">Observe macOS Application UI</a></li>
+    <li><a href="/recon/guides/swift-extension-sdk/">Write a Recon Extension in Swift</a></li>
+  </ul>
+</nav>
+
+  <article class="content" data-pagefind-body><h1 id="investigate-macos-applications">Investigate macOS Applications</h1>
+
+<h2 id="what-it-does">What it does <a class="heading-anchor" href="#what-it-does" aria-label="Link to this section" data-pagefind-ignore>#</a></h2>
+<p>Recon can list application bundles known to macOS, inspect one bundle and its running process IDs, and launch a selected bundle. <code>list</code> and <code>inspect</code> read metadata without opening an application, changing the foreground app, moving the pointer, or sending input. <code>launch</code> is an explicit action that can bring the selected app to the foreground. These commands do not inspect windows, controls, screenshots, or executable code.</p>
+<p>Its precise contract is specified in <a href="/recon/proposals/0001-macos-application-investigation/">macOS Application Investigation</a>, <a href="/recon/proposals/0003-agent-facing-cli-contract/">Agent-Facing CLI Contract</a>, and <a href="/recon/proposals/0004-selective-observation-output/">Selective Observation Output</a>.</p>
+<h2 id="how-to-use-it">How to use it <a class="heading-anchor" href="#how-to-use-it" aria-label="Link to this section" data-pagefind-ignore>#</a></h2>
+<p>On a Mac with the <code>recon</code> executable installed, run <code>recon app list</code> to obtain a JSON object with <code>discovery: &quot;indexed-and-running&quot;</code> and an <code>applications</code> array. Each entry contains a displayed <code>name</code>, a <code>bundleId</code> that may be <code>null</code>, an absolute bundle <code>path</code>, and <code>runningPids</code>. The list combines indexed application bundles with running apps that expose a bundle location. It is not an exhaustive inventory of every app on every volume. A running app without an identifiable bundle location cannot appear in this list.</p>
+<p>Run <code>recon app list --running</code> to ask the narrower question: which of those applications is running right now. The result holds exactly the entries whose <code>runningPids</code> is not empty, with the same fields, the same order (name, then path), and the same ascending process IDs as the full list, and its <code>discovery</code> reads <code>&quot;running&quot;</code> rather than <code>&quot;indexed-and-running&quot;</code>, so a result you keep says which question it answers. When no application is running, <code>applications</code> is an empty array and the command still succeeds. <code>--running</code> takes no value and may appear once; <code>--running=yes</code>, a repeated <code>--running</code>, a value after it, or a target beside it is a usage error, and <code>inspect</code> and <code>launch</code> do not accept it.</p>
+<p>Run <code>recon app inspect &lt;target&gt;</code> for details of one app. A target can be an exact displayed name, an exact bundle identifier (matched without regard to case), or an absolute <code>.app</code> path. An absolute path also works for a valid app that the list did not discover. If a name or identifier matches multiple locations, Recon fails with the code <code>AMBIGUOUS_TARGET</code>, whose <code>details.candidates</code> lists every matching bundle by <code>name</code>, <code>bundleId</code>, and <code>path</code>; pass the path of the copy you intend to inspect. If a string matches both an app name and another app&rsquo;s identifier, it is ambiguous rather than favoring either one.</p>
+<p>Inspection returns an <code>application</code> object with <code>name</code>, <code>bundleId</code>, <code>path</code>, <code>version</code>, <code>build</code>, <code>executablePath</code>, and <code>runningPids</code>. The bundle identifier, version, build, or executable path may be <code>null</code> when unavailable. The process IDs describe instances observed at the time of inspection; an empty array is not a promise that the app will remain stopped. The app&rsquo;s displayed name falls back to its bundle filename when macOS supplies no display name. Neither inspecting nor listing changes the foreground app.</p>
+<p>Run <code>recon app launch &lt;target&gt;</code> only when you intend to open or activate the selected app. It uses the same targeting rules, does not request a second instance, and does not silently substitute another installed copy. On success the JSON result contains the selected bundle <code>path</code> and the host-reported <code>pid</code>. Success means macOS opened or activated the app; it does not mean a window or control is ready.</p>
+<p>Every command prints one JSON object to standard output and exits 0 on success, or one JSON error object on a single line to standard error and exits nonzero on failure. The error object is <code>{&quot;error&quot;:{&quot;code&quot;:…,&quot;message&quot;:…,&quot;retryable&quot;:…,&quot;command&quot;:[…],&quot;details&quot;:{…}}}</code>. Branch on <code>code</code>, which comes from a closed set; read <code>details</code> for the values you need to recover, such as the candidate bundles of an ambiguity or the reason a path is not an application. <code>retryable</code> is <code>true</code> only when repeating the identical command could succeed on its own.</p>
+<p>To learn the commands without reading this repository, run <code>recon --help</code> for the command list, <code>recon schema app inspect</code> for one command&rsquo;s arguments, output schema, and error codes, and <code>recon context</code> for this installation&rsquo;s version, permissions, and whether application discovery works here. The <a href="/recon/guides/cli-contract/">CLI contract guide</a> covers orientation, <code>recon schema</code>, <code>recon context</code>, and how to read an error object.</p>
+<h2 id="worked-example">Worked example <a class="heading-anchor" href="#worked-example" aria-label="Link to this section" data-pagefind-ignore>#</a></h2>
+<p>To see which applications are running before choosing one, run:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-sh" data-lang="sh"><span class="line"><span class="cl">recon app list --running</span></span></code></pre></div><p>Every entry in <code>applications</code> is an application with at least one process ID observed at that moment, and <code>discovery</code> reads <code>&quot;running&quot;</code>. Nothing is opened, activated, or quit.</p>
+<p>On a Mac with the built-in Calculator app, first inspect it without opening it:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-sh" data-lang="sh"><span class="line"><span class="cl">recon app inspect /System/Applications/Calculator.app</span></span></code></pre></div><p>The JSON result identifies the Calculator bundle and reports any running process IDs seen at that moment. To open it deliberately, run:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-sh" data-lang="sh"><span class="line"><span class="cl">recon app launch /System/Applications/Calculator.app</span></span></code></pre></div><p>This second command may foreground Calculator. If you only need to identify the app, stop after <code>inspect</code>.</p>
+<h2 id="limits-and-edge-cases">Limits and edge cases <a class="heading-anchor" href="#limits-and-edge-cases" aria-label="Link to this section" data-pagefind-ignore>#</a></h2>
+<ul>
+<li>Discovery relies on the host&rsquo;s indexed and accessible locations plus running apps with bundle locations. If indexing is unavailable, <code>list</code> fails with <code>DISCOVERY_UNAVAILABLE</code> instead of returning a misleading partial inventory; that code is retryable, because Spotlight may answer a later attempt. Explicit app paths remain usable.</li>
+<li><code>--running</code> narrows the list, not the discovery behind it. Recon still consults both the index and the running applications, so an application running from a bundle the index does not list is still reported, and an unavailable index is still <code>DISCOVERY_UNAVAILABLE</code> rather than a list of running applications alone.</li>
+<li>Every failure prints one JSON error object to standard error, exits nonzero, and prints no success JSON. A path that cannot be read is <code>NOT_FOUND</code> with <code>details.kind: &quot;path&quot;</code>. A path that exists but is not a readable application bundle is <code>NOT_AN_APPLICATION</code>, with <code>details.reason</code> of <code>not-a-bundle-directory</code>, <code>unreadable-info-plist</code>, or <code>no-name</code>. A selector that matches nothing is <code>NOT_FOUND</code> with <code>details.kind: &quot;application&quot;</code> and the selector you passed. A selector that matches several bundles is <code>AMBIGUOUS_TARGET</code>. A refused launch is <code>LAUNCH_FAILED</code> with <code>details.reason</code>.</li>
+<li>Recon treats a directory as an application when its extension is <code>.app</code>, in any case, and it contains a readable <code>Contents/Info.plist</code> dictionary. As with macOS, the bundle&rsquo;s declared package type does not matter, so system apps such as Finder and Passwords resolve like any other app.</li>
+<li>If a bundle has no executable file, <code>launch</code> fails with <code>LAUNCH_FAILED</code> and <code>details.reason: &quot;executable-missing&quot;</code> before asking macOS to open it; the message still reads <code>application executable is missing</code>.</li>
+<li>Process IDs can disappear or be reused after the command returns. Use the app&rsquo;s absolute bundle path when referring to a particular installed copy.</li>
+<li>On a non-macOS host these commands fail with <code>UNSUPPORTED_HOST</code>, whose <code>details</code> name the host you are on and the hosts the command supports; they do not return an empty success result.</li>
+<li>These commands need no Accessibility or Screen Recording grant for their bundle and process metadata. Launch can still encounter ordinary macOS security prompts or errors; Recon does not bypass them.</li>
+</ul>
+
+<p class="source-link" data-pagefind-ignore><a href="https://github.com/markmals/recon/blob/main/guides/macos-application-investigation.md">View source</a></p>
+
+  </article>
+<aside class="toc" aria-label="On this page">
+  <p class="toc__title">On this page</p>
+  <nav id="TableOfContents">
+  <ul>
+    <li><a href="#what-it-does">What it does</a></li>
+    <li><a href="#how-to-use-it">How to use it</a></li>
+    <li><a href="#worked-example">Worked example</a></li>
+    <li><a href="#limits-and-edge-cases">Limits and edge cases</a></li>
+  </ul>
+</nav>
+</aside>
+
+</div>
+
+    </main><footer class="site-footer">
+  <span>Recon</span>
+  <a href="https://github.com/markmals/recon">Repository</a>
+</footer>
+<dialog class="search" aria-label="Search" data-search-base="/recon/" data-search-bundle="/recon/pagefind/">
+  <div class="search__ui" id="search-ui"></div>
+  <p class="search__unavailable" hidden>Search runs over a built site. Build it with <code>mise run docs:build</code> and serve <code>docs/public</code>.</p>
+</dialog>
+
+  </body>
+</html>
