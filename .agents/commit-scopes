@@ -1,31 +1,25 @@
-# Allowed commit scopes, one per line. Blank lines and # comments are ignored.
+# This project's commit scopes, one per line. Blank lines and # comments are ignored.
 #
-# `tools/check-scoped-commit.ts` also accepts the name of a real proposal file —
-# `proposals/<NNNN>-<slug>.md` is the scope `<NNNN>-<slug>` — so feature work
-# needs no entry here.
+# `workbench commits check` also accepts Workbench's process scopes (agents, ci, decision, deps,
+# docs, guides, policy, release, rules, skills, templates, treewide, vision) and the
+# name of any proposal file: `proposals/<NNNN>-<slug>.md` is the scope `<NNNN>-<slug>`, so
+# feature work needs no entry here.
 #
-# Add product scopes below the process scopes as the project grows. Prefer the
-# narrowest scope that accurately describes the change.
+# Add product scopes below as the project grows. Prefer the narrowest scope that accurately
+# describes the change.
 
-agents
-ci
-decision
-deps
-docs
+# Research reports and their evidence under experiments/.
 experiments
-guides
+# The git hooks hk runs (hk.pkl).
 hooks
-policy
-proposal
+# README.md.
 readme
-release
-rules
-skills
-templates
+# The repository tooling in tools/ and its configuration.
 tools
-treewide
-vision
 
+# The `recon` CLI and its crates under crates/.
 recon
+# The injected Swift helper under helper/.
 helper
+# The C loader under loader/.
 loader

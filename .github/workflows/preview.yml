@@ -1,8 +1,10 @@
-# This workflow previews Recon's rendered project record. The macos-preview CI job supplies the
-# installable executable archive.
+# The documentation site's preview: each pull request's rendered site at its own URL under
+# `pr-preview/pr-<number>/` on the `gh-pages` branch, commented on the pull request and removed
+# when it closes.
 #
-# GitHub Pages serves this site publicly. A private repository needs a private
-# documentation preview instead; GitHub Pages cannot serve privately outside Enterprise.
+# A public repository's preview is public too. A project whose guides must stay private should
+# publish to Cloudflare instead (`workbench project init --site cloudflare`), which can gate a
+# preview behind Cloudflare Access — GitHub Pages cannot serve privately outside Enterprise.
 #
 # Requires GitHub Pages enabled with its source set to the `gh-pages` branch.
 
@@ -22,22 +24,18 @@ permissions:
 
 jobs:
     deploy:
-        if: github.event.action != 'closed' && !github.event.repository.private
+        if: github.event.action != 'closed'
         runs-on: ubuntu-latest
         steps:
             - uses: actions/checkout@v7
 
             - uses: jdx/mise-action@v5
-              with:
-                  cache: false
 
-            # VitePress and its theme are devDependencies, so the build needs them installed.
-            - run: mise run deps:install
-
-            # The base must match the path the preview is served from, or every asset 404s.
+            # The base URL must match the path the preview is served from, or every asset and link
+            # 404s. Hugo reads HUGO_BASEURL in place of `baseURL` in docs/hugo.toml.
             - run: mise run docs:build
               env:
-                  DOCS_BASE: /${{ github.event.repository.name }}/pr-preview/pr-${{ github.event.pull_request.number }}/
+                  HUGO_BASEURL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/pr-preview/pr-${{ github.event.pull_request.number }}/
 
             # Concurrency cannot order runs that never overlap. A run created after the closing
             # run has already finished will happily publish a preview for a merged pull request,
@@ -53,7 +51,7 @@ jobs:
             - if: steps.state.outputs.pr == 'OPEN'
               uses: rossjrw/pr-preview-action@v1.8.1
               with:
-                  source-dir: docs/.vitepress/dist
+                  source-dir: docs/public
                   preview-branch: gh-pages
                   umbrella-dir: pr-preview
                   action: deploy
@@ -64,7 +62,7 @@ jobs:
               run: echo "::notice::Pull request is ${{ steps.state.outputs.pr }} — not publishing a preview."
 
     remove:
-        if: github.event.action == 'closed' && !github.event.repository.private
+        if: github.event.action == 'closed'
         runs-on: ubuntu-latest
         # No job-level permissions block: it would replace the workflow's grant wholesale, and
         # this job comments on the pull request as well as writing to gh-pages.
@@ -73,7 +71,7 @@ jobs:
 
             - uses: rossjrw/pr-preview-action@v1.8.1
               with:
-                  source-dir: docs/.vitepress/dist
+                  source-dir: docs/public
                   preview-branch: gh-pages
                   umbrella-dir: pr-preview
                   action: remove

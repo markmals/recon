@@ -240,7 +240,7 @@ Tree results gain `narrowed`. A reader that checks `truncated` to decide whether
 
 ## Policies and decisions checked
 
-- [Decision 0002](../decisions/0002-macos-context-privacy-identity.md), which supersedes decision 0001, is honored. Narrowing adds no permission or privacy surface: `--no-menu-bar` issues its menu lookup under Recon's own existing grant, and `app list --running` needs no permission. The context and self-only signing boundaries introduced by proposal 0003 remain unchanged.
+- [Decision 0002](https://github.com/markmals/recon/blob/44088e1b31426c61d06340ffa097a3488855512f/decisions/0002-macos-context-privacy-identity.md), which supersedes decision 0001, is honored. Narrowing adds no permission or privacy surface: `--no-menu-bar` issues its menu lookup under Recon's own existing grant, and `app list --running` needs no permission. The context and self-only signing boundaries introduced by proposal 0003 remain unchanged.
 - [Policy 0001](../policies/0001-cli-command-and-error-contract.md), established at proposal 0003's accepted completion, applies to the new options, response schemas, and coded errors. They use the same registry and typed failure contract; this proposal establishes no additional policy or architectural decision.
 
 ## Future directions

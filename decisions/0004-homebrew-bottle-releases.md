@@ -2,11 +2,11 @@
 id: decision.0004
 title: Homebrew Bottle Releases
 status: accepted
-established-by: user.2026-10-29
-supersedes: []
 ---
 
 # Homebrew Bottle Releases
+
+Established at the owner's direction on 2026-10-29, without a proposal.
 
 ## Summary
 

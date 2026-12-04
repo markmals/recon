@@ -1,22 +1,18 @@
 /// hk owns every git hook in this repository.
 ///
-/// Install them with `mise run setup` (which runs `hk install --mise`). Never run
-/// `bd hooks install`: it points `core.hooksPath` at `.beads/hooks`, which disables
-/// every hook hk installed. Beads instead runs as hk steps below, calling the same
-/// `bd hooks run <hook>` entry point beads' own shims call.
-///
-/// A checkout that predates this file may still have `core.hooksPath` set from the
-/// old beads install. `git config --unset core.hooksPath` once per checkout, then
-/// `mise run setup`; until that is done git ignores every hook hk writes.
+/// Install them with `hk install --mise` (from `mise run setup`). Never run `bd hooks install`:
+/// it points `core.hooksPath` at `.beads/hooks`, which disables every hook hk installed. Beads
+/// instead runs as hk steps below, calling the same `bd hooks run <hook>` entry point beads' own
+/// shims call.
 ///
 /// The hk version here must match the `hk` pin in mise.toml. Bump both together.
 amends "package://github.com/jdx/hk/releases/download/v2.8.1/hk@2.8.1#/Config.pkl"
 
 import "package://github.com/jdx/hk/releases/download/v2.8.1/hk@2.8.1#/Builtins.pkl"
 
-/// Files another tool owns and rewrites. `bd` rewrites `.beads/config.yaml` and
-/// `.beads/metadata.json` in its own layout, `metadata.json` with no trailing
-/// newline, which `newlines` and Oxfmt would otherwise fight after every `bd bootstrap`.
+/// Files another tool owns and rewrites: `bd` regenerates `.beads/config.yaml`,
+/// `.beads/metadata.json` and `.beads/issues.jsonl` in its own layout, `metadata.json` with no
+/// trailing newline, which `newlines` and Oxfmt would otherwise fight after every `bd bootstrap`.
 exclude = List(".beads/**")
 
 /// Formatters and linters. `check`, `fix` and `pre-commit` all share this set, so a
@@ -26,50 +22,48 @@ local linters = new Mapping<String, Step> {
     ["newlines"] = Builtins.newlines
     ["check_merge_conflict"] = Builtins.check_merge_conflict
 
-    // The workflows are part of the gate: `actionlint` is pinned in mise.toml, so
-    // the hook, `mise run check` and CI all check them with the same version. The
-    // builtin globs `.github/workflows/*.yml` and `*.yaml`.
+    // The workflows are part of the gate: `actionlint` is pinned in mise.toml, so the hook,
+    // `mise run check` and CI all check them with the same version. The builtin globs
+    // `.github/workflows/*.yml` and `*.yaml`.
     ["actionlint"] = Builtins.actionlint
 
-    // BEGIN PLATFORM STEPS
-    // Oxfmt formats far more than TypeScript — it also owns JSON, JSONC, YAML,
-    // TOML, Markdown and CSS in this repository, including fenced code blocks
-    // inside Markdown. Settings live in .oxfmtrc.jsonc.
+    // Oxfmt formats far more than TypeScript — it also owns JSON, JSONC, YAML, TOML, Markdown
+    // and CSS in this repository, including fenced code blocks inside Markdown. Settings live in
+    // .oxfmtrc.jsonc.
     ["oxfmt"] = (Builtins.oxfmt) {
         exclude = List(
             "**/pnpm-lock.yaml",
             "**/package-lock.json",
             "Cargo.lock",
             // Built by `mise run docs:build`.
-            "docs/.vitepress/dist/**",
-            "docs/.vitepress/cache/**"
+            "docs/public/**",
+            "docs/resources/**"
         )
     }
 
-    // `--deny-warnings` is the builtin's default, so a rule set to "warn" in
-    // .oxlintrc.jsonc still blocks a commit. If you add a rule you only want
-    // advisory, make it advisory for the hook too rather than leaving the hook red.
+    // `--deny-warnings` is the builtin's default, so a rule set to "warn" in .oxlintrc.jsonc
+    // still blocks a commit. If you add a rule you only want advisory, make it advisory for the
+    // hook too rather than leaving the hook red.
     ["oxlint"] = (Builtins.ox_lint) {
-        exclude = List("docs/.vitepress/dist/**", "docs/.vitepress/cache/**")
+        exclude = List("docs/public/**", "docs/resources/**")
     }
 
-    // Type checking runs through the mise task rather than `tsrs` directly, so there
-    // is one definition of how to type-check this project, used by the hook, CI, and
-    // a person at a terminal.
+    // Type checking runs through the mise task rather than `tsrs` directly, so there is one
+    // definition of how to type-check this project, used by the hook, CI, and a person at a
+    // terminal.
     ["tsrs"] {
         glob = List("**/*.ts", "**/*.tsx", "tsconfig.json")
-        exclude = List("docs/.vitepress/dist/**", "docs/.vitepress/cache/**")
         check = "mise run typecheck"
         exclusive = true
     }
 
-    // Both cargo builtins invoke `cargo`, which mise has already put on PATH, so
-    // neither needs a `prefix`. Keep the `Builtins` import at the same version as the
-    // `amends` URL — hk's docs are explicit that mismatched versions drift.
+    // Both cargo builtins invoke `cargo`, which mise has already put on PATH, so neither needs a
+    // `prefix`. Keep the `Builtins` import at the same version as the `amends` URL — hk's docs
+    // are explicit that mismatched versions drift.
     ["cargo-fmt"] = (Builtins.cargo_fmt) {
-        // The builtin omits `--all`. The root manifest here is virtual, so `cargo fmt`
-        // already covers the one member, but the house verification command is
-        // `cargo fmt --all --check`; spelling it out keeps them the same command.
+        // The builtin omits `--all`. The root manifest here is virtual, so `cargo fmt` already
+        // covers every member, but the house verification command is `cargo fmt --all --check`;
+        // spelling it out keeps them the same command.
         check {
             command = "cargo fmt --all --check --manifest-path {{workspace_indicator}}"
         }
@@ -82,10 +76,10 @@ local linters = new Mapping<String, Step> {
     }
 
     ["cargo-clippy"] = (Builtins.cargo_clippy) {
-        // The builtin checks the default lint level over the default targets. This
-        // repository gates on `cargo clippy --workspace --all-targets -- -D warnings`,
-        // so the hook runs the same command; a pre-commit that passes where
-        // `mise run lint` fails is worse than no hook at all.
+        // The builtin checks the default lint level over the default targets. This repository
+        // gates on `cargo clippy --workspace --all-targets -- -D warnings`, so the hook runs the
+        // same command; a pre-commit that passes where `mise run lint` fails is worse than no
+        // hook at all.
         check {
             command = "cargo clippy --manifest-path {{workspace_indicator}} --workspace --all-targets --quiet -- -D warnings"
         }
@@ -93,12 +87,19 @@ local linters = new Mapping<String, Step> {
             command = "cargo clippy --manifest-path {{workspace_indicator}} --workspace --all-targets --fix --allow-dirty --allow-staged --quiet -- -D warnings"
         }
     }
-    // END PLATFORM STEPS
 }
 
-/// `bd hooks run` exits 3 when the beads database is not initialized. Beads' own
-/// shims treat that as success so a fresh clone can commit before `mise run setup`
-/// has run; these steps do the same.
+/// Syncs this machine's Beads replica where work crosses machines: before a push, and after a
+/// pull, merge, or rebase. A sync that does not succeed prints its outcome and never blocks git.
+local beadsSync: Step = new {
+    check = "mise run beads:sync"
+    allow_failure = true
+    output_summary = "combined"
+}
+
+/// `bd hooks run` exits 3 when the beads database is not initialized. Beads' own shims treat
+/// that as success so a fresh clone can commit before `mise run setup` has run; these steps do
+/// the same.
 hooks {
     ["check"] {
         steps = linters
@@ -121,10 +122,11 @@ hooks {
         }
     }
 
+    // Every commit subject follows Scoped Commits, with the scopes `workbench` accepts.
     ["commit-msg"] {
         steps {
             ["scoped-commit"] {
-                check = "node tools/check-scoped-commit.ts {{commit_msg_file}}"
+                check = "workbench commits check --output text --message-file {{commit_msg_file}}"
             }
         }
     }
@@ -137,19 +139,14 @@ hooks {
         }
     }
 
+    // No hook runs `mise run check`: CI runs it on every push, and agents wait for CI before
+    // marking a pull request ready or merging it.
     ["pre-push"] {
         steps {
-            ["check"] {
-                check = "mise run check"
-            }
+            ["beads-sync"] = beadsSync
             ["beads"] {
+                depends = "beads-sync"
                 check = "bd hooks run pre-push {{hook_args}} || [ $? -eq 3 ]"
-            }
-            // Auto-push is throttled and never retries, so the last writes before a
-            // quiet spell can sit only on this machine. Pushing code is the sync point
-            // that cannot be skipped, and a failure here is worth stopping for.
-            ["beads-sync"] {
-                check = "bd dolt push"
             }
         }
     }
@@ -166,6 +163,19 @@ hooks {
         steps {
             ["beads"] {
                 check = "bd hooks run post-merge {{hook_args}} || [ $? -eq 3 ]"
+            }
+            ["beads-sync"] = (beadsSync) {
+                depends = "beads"
+            }
+        }
+    }
+
+    // `git pull --rebase` runs `post-rewrite`, not `post-merge`. Git passes `rebase` or `amend`;
+    // an amend rewrites only local work, so it skips the sync.
+    ["post-rewrite"] {
+        steps {
+            ["beads-sync"] = (beadsSync) {
+                check = "[ \"{{hook_args}}\" != rebase ] || mise run beads:sync"
             }
         }
     }

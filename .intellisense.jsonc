@@ -2,8 +2,8 @@
     "$schema": "./.intellisense.schema.json",
     "servers": {
         // bash-language-server is gone with the last tracked shell script: hk owns every git
-        // hook and writes them into .git/hooks, and `tools/check-scoped-commit.ts` replaced the
-        // shell hook. Add it back when a tracked script needs it.
+        // hook, and `workbench commits check` replaced the shell commit-msg hook. Add it back
+        // when a tracked script needs it.
         "rust-analyzer": {
             "command": ["mise", "exec", "--", "rust-analyzer"]
         },
@@ -12,17 +12,6 @@
         },
         "sourcekit-lsp": {
             "command": ["xcrun", "sourcekit-lsp"]
-        },
-        "vue-language-server": {
-            "command": ["node", "tools/vue-language-server.ts", "--stdio"],
-            "filetypes": { "vue": "vue" },
-            "initializationOptions": {
-                "typescript": {}
-            }
-        },
-        "vscode-css-language-server": {
-            "command": ["mise", "exec", "--", "vscode-css-language-server", "--stdio"],
-            "filetypes": { "css": "css" }
         },
         "vscode-json-language-server": {
             "command": ["mise", "exec", "--", "vscode-json-language-server", "--stdio"],

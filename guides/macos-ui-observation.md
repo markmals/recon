@@ -1,7 +1,6 @@
 ---
 id: guide.macos-ui-observation
 title: Observe macOS Application UI
-describes: [proposal.0002, proposal.0003, proposal.0004]
 ---
 
 # Observe macOS Application UI
@@ -15,6 +14,8 @@ Observation requires two macOS privacy permissions, and they belong to the `reco
 Every failure is one JSON error object printed on a single line to standard error: a stable `code`, a human `message`, a `retryable` flag, the resolved `command`, and `details` carrying the values you need to recover. Branch on `code` rather than on the sentence. Run `recon --help` to learn the commands, `recon schema ui ax tree` for one command's arguments, output schema, and error codes, and `recon context` to see which permissions and private interfaces this installation holds without observing any application. The [CLI contract guide](cli-contract.md) explains orientation, `recon schema`, `recon context`, and how to read an error object.
 
 `recon ui ax tree` reads the accessibility representation an application exposes. It does not enumerate actual `NSView`, `NSCell`, or `CALayer` objects, recover SwiftUI's view graph, or inspect DOM nodes and CSS rules. Those are separate future capabilities in the [vision](../VISION.md); an accessibility role is not a runtime class name.
+
+Its precise contract is specified in [macOS UI Observation](../proposals/0002-macos-ui-observation.md), [Agent-Facing CLI Contract](../proposals/0003-agent-facing-cli-contract.md), and [Selective Observation Output](../proposals/0004-selective-observation-output.md).
 
 ## How to use it
 

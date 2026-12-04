@@ -1,0 +1,75 @@
+# Knope owns Recon's version, changelog, and releases. Change files in `.changeset/` are the only
+# source of version bumps: Scoped Commits subjects are not Conventional Commits.
+#
+# Recon ships no release archive: `markmals/homebrew-tap` builds and bottles `Formula/recon.rb`
+# from the `v<version>` tag (decision.0004), so the release is the version, the changelog entry,
+# the tag, and the GitHub release.
+
+[package]
+# The root manifest is a virtual workspace: every crate inherits `[workspace.package] version`,
+# and each one has its own entry in Cargo.lock.
+versioned_files = [
+    "Cargo.toml",
+    { path = "Cargo.lock", dependency = "recon" },
+    { path = "Cargo.lock", dependency = "recon-accessibility-macos" },
+    { path = "Cargo.lock", dependency = "recon-applications-macos" },
+    { path = "Cargo.lock", dependency = "recon-core" },
+    { path = "Cargo.lock", dependency = "recon-input-macos" },
+    { path = "Cargo.lock", dependency = "recon-native-access-macos" },
+    { path = "Cargo.lock", dependency = "recon-privacy-macos" },
+    { path = "Cargo.lock", dependency = "recon-ui-guard-macos" },
+    { path = "Cargo.lock", dependency = "recon-window-server-macos" },
+]
+changelog = "CHANGELOG.md"
+
+[changes]
+ignore_conventional_commits = true
+
+[release_notes]
+change_templates = [
+    "### $summary\n\n$details",
+    "* $summary by @$pr_author_login in #$pr_number",
+    "* $summary",
+]
+
+[github]
+owner = "markmals"
+repo = "recon"
+
+# `.github/workflows/prepare-release.yml` runs this on every push to `main`: it keeps one release
+# pull request open from the `release` branch, showing the next version and its changelog entry.
+[[workflows]]
+name = "prepare-release"
+
+[[workflows.steps]]
+type = "Command"
+command = "git switch -c release"
+
+[[workflows.steps]]
+type = "PrepareRelease"
+
+[[workflows.steps]]
+type = "Command"
+command = "git commit -m \"release: prepare $version\""
+
+[[workflows.steps]]
+type = "Command"
+command = "git push --force --set-upstream origin release"
+
+[[workflows.steps]]
+type = "CreatePullRequest"
+base = "main"
+
+[workflows.steps.title]
+template = "release: prepare $version"
+
+[workflows.steps.body]
+template = "Merging this pull request releases Recon $version: it tags `v$version` and publishes the GitHub release with these notes. Updating `Formula/recon.rb` in `markmals/homebrew-tap` to the new tag and revision stays a deliberate step in the tap afterwards.\n\n$changelog"
+
+# `.github/workflows/release.yml` runs this (through `mise run release`) when the release pull
+# request merges.
+[[workflows]]
+name = "release"
+
+[[workflows.steps]]
+type = "Release"

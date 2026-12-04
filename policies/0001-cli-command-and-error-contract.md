@@ -3,7 +3,6 @@ id: policy.0001
 title: CLI Command and Error Contract
 status: active
 established-by: proposal.0003
-supersedes: []
 ---
 
 # CLI Command and Error Contract

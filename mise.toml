@@ -1,22 +1,18 @@
 #:schema https://mise.jdx.dev/schema/mise.json
 # mise owns the task graph. Every other tool is invoked from a task here, so the
 # local gate and the CI gate cannot drift apart.
-#
-# `secrets` on a task is rejected by mise < 2026.10.4.
-min_version = "2026.10.4"
+min_version = "2026.11.9"
 
 [settings]
-# Required for `[secrets.fnox]` task grants.
-# A global or local-only setting does not travel to CI, so it is committed here.
-experimental = true
 # Keep mise.lock current as tools change; `mise lock --platform …` regenerates it.
 lockfile = true
 
 [tools]
+# The Workbench process: the `workbench` CLI and the contract, rules, skills, templates, and
+# site theme harnesses load from `.workbench` (see `[hooks]` below).
+"github:markmals/workbench" = "3.2.0"
 # hk's version must match the `amends`/`import` URLs in hk.pkl — bump both together.
 hk = "2.8.1"
-fnox = "1.42.1"
-"1password" = "2.41.1" # provides `op`, the 1Password CLI fnox shells out to
 gh = "2.103.2"
 actionlint = "1.7.12"
 node = "26.12.1" # 26 or newer: every tools/*.ts runs on native type stripping
@@ -25,6 +21,13 @@ worktrunk = "0.81.0" # provides `wt`
 # Beads is not in the mise registry; the GitHub release backend installs the same
 # binary `brew install beads` does. Pin it: an older `bd` refuses to open a newer DB.
 "github:gastownhall/beads" = "1.3.2" # provides `bd`
+# Versions, CHANGELOG.md, tags, and GitHub releases, from the change files in .changeset/.
+"github:knope-dev/knope" = { version = "0.24.0", version_prefix = "knope/v" }
+# Environment variables and secrets, declared in .env.schema.
+"github:dmno-dev/varlock" = "1.25.0"
+# The documentation site and its search index.
+hugo = "0.170.0"
+"github:CloudCannon/pagefind" = "1.6.0"
 # rustup ships clippy and rustfmt as components of the toolchain, so pinning them
 # here is what makes `cargo fmt` and `cargo clippy` work on a fresh clone. `minimal`
 # leaves out the offline docs, which nothing in this repository reads.
@@ -35,30 +38,36 @@ worktrunk = "0.81.0" # provides `wt`
 rust = { version = "1.99.0", profile = "minimal", components = "clippy,rustfmt" }
 
 [env]
-# Locally installed CLIs — oxfmt, oxlint, tsrs, vitepress, changeset — without a
-# `pnpm exec` prefix. They are devDependencies, never global installs.
+# Locally installed CLIs — oxfmt, oxlint, tsrs — without a `pnpm exec` prefix. They are
+# devDependencies, never global installs.
 _.path = ["{{config_root}}/node_modules/.bin"]
 RUST_BACKTRACE = "1"
 # Cargo turns colour off when it is not writing to a terminal, which hides it from
 # task output and CI logs alike.
 CARGO_TERM_COLOR = "always"
 
-# Secrets are resolved by fnox and granted per task with `secrets = [...]`.
-# Never list a secret in `[env]` — that would export it to every process.
-# This block must exist: without it `mise tasks validate` rejects a grant.
-[secrets.fnox]
-# profile = "dev"
+# Secrets are declared in .env.schema and resolved by Varlock: a task that needs one runs
+# under `varlock run --`. Never list a secret in `[env]` — that would export it to every process.
+
+[hooks]
+postinstall = 'ln -sfn "$(mise where github:markmals/workbench)" "{{config_root}}/.workbench"'
 
 # ── The uniform surface ──────────────────────────────────────────────────────
 
 [tasks.setup]
-description = "Idempotent first-run bootstrap: dependencies, work tracker, git hooks"
+description = "Idempotent first-run bootstrap: dependencies, this machine's Beads replica, git hooks"
 depends = ["deps:install"]
 run = [
-    # Clones the work graph from `refs/dolt/data` on origin in a fresh clone, and does
-    # nothing where a database already exists; linked worktrees share the main checkout's.
-    # Unlike `bd init`, it neither installs hooks nor writes agent-instruction files.
-    "bd bootstrap --yes",
+    # A project that already has a Beads workspace restores this machine's replica from the
+    # remote's `refs/dolt/data`, and does nothing where a replica exists; linked worktrees
+    # share the main checkout's. Only a project without one creates it. `--skip-hooks` is
+    # load-bearing: without it `bd init` points core.hooksPath at .beads/hooks, and every hook
+    # hk installs is then ignored by git.
+    "if [ -f .beads/config.yaml ]; then bd bootstrap --yes; else bd init --non-interactive --prefix recon --skip-agents --skip-hooks; fi",
+    # Commit `.beads/issues.jsonl` so the work graph is reviewable in a diff.
+    "bd config set export.auto true",
+    # Syncs happen at the process's sync points (`mise run beads:sync`).
+    "bd config set dolt.auto-push false",
     # bd warns on every command while .beads is group- or world-readable, and a clone
     # creates it 0755. After bootstrap, which creates it when a checkout lacks it.
     "chmod 700 .beads",
@@ -86,16 +95,32 @@ depends = ["crates", "test", "doc"]
 run = ["hk check --all", "mise run validate", "mise run docs:build"]
 
 [tasks.validate]
-description = "Check proposals, policies, decisions and guides against the record rules"
-run = "node tools/validate.ts"
+description = "Check the project's records and its Workbench setup"
+run = ["workbench records validate --output text", "workbench project validate --output text"]
 
 [tasks.status]
-description = "Where the work stands: current phase, next action, who acts"
-run = "node tools/status.ts"
+description = "Where the work stands: current phase, next action, who acts, and Beads"
+run = "workbench workflow status --output text"
+
+[tasks.doctor]
+description = "Check whether this machine and its agent shells are ready for this Workbench project"
+run = "workbench project doctor --output text"
+
+[tasks."beads:sync"]
+description = "Sync this machine's Beads replica with the project's remote"
+run = "workbench beads sync --output text"
+
+[tasks."beads:claim"]
+description = "Claim a Beads item as this machine and confirm the claim survived a sync: `mise run beads:claim -- <id>`"
+run = "workbench beads claim --output text"
+
+[tasks."beads:close"]
+description = """Close a Beads item as this machine's claimant, then sync: `mise run beads:close -- <id> --reason "<reason>"`"""
+run = "workbench beads close --output text"
 
 [tasks.test]
 alias = "t"
-description = "Run every test that does not need a live Mac: the record tools and the Rust workspace"
+description = "Run every test that does not need a live Mac: the tools' tests and the Rust workspace"
 # The glob form, not `node --test tools/`: it names exactly what runs and does not
 # depend on the runner's directory-discovery rules.
 run = ["node --test 'tools/**/*.test.ts'", "cargo test --workspace"]
@@ -103,8 +128,8 @@ run = ["node --test 'tools/**/*.test.ts'", "cargo test --workspace"]
 [tasks.fmt]
 alias = "f"
 description = "Format with Oxfmt and rustfmt; accepts file paths"
-# One task for both languages, because `.omp/extensions/format-after-edit.ts` calls it
-# with whatever files an edit touched and cannot know which formatter owns them.
+# One task for both languages, so a caller formatting whatever files an edit touched need not
+# know which formatter owns them.
 run = "node tools/fmt.ts"
 
 [tasks.lint]
@@ -114,10 +139,7 @@ run = ["oxlint --fix", "cargo clippy --workspace --all-targets -- -D warnings"]
 
 [tasks.typecheck]
 description = "Typecheck with tsrs (the Rust port of tsc 7)"
-# Two projects, because they hold their sources to different rules: `tools/*.ts` is run by
-# `node --test` through type stripping and so must stay erasable, while `docs/.vitepress/*.ts`
-# is compiled by Vite.
-run = ["tsrs", "tsrs -p tools/tsconfig.json"]
+run = "tsrs"
 
 [tasks.doc]
 description = "Build the rustdoc for this workspace; any warning is an error"
@@ -129,17 +151,6 @@ run = "cargo doc --workspace --no-deps"
 [tasks.crates]
 description = "Every directory under crates/ is a registered workspace member"
 run = "node tools/check-crates.ts"
-
-[tasks.changeset]
-description = "Describe this change for the changelog (`mise run changeset -- --empty` when nothing releasable changed)"
-run = "changeset add"
-
-[tasks.version]
-description = "Apply pending changesets: bump package.json, write CHANGELOG.md, sync the Cargo workspace version"
-# `cargo fetch --locked` first: sync-version's offline `cargo update` needs the registry
-# cache, and the release runner starts without one. `--locked` fetches exactly what
-# Cargo.lock pins, so it can never change a dependency.
-run = ["cargo fetch --locked", "changeset version", "node tools/sync-version.ts"]
 
 [tasks."deps:install"]
 description = "Install npm dependencies with the pinned pnpm"
@@ -161,22 +172,23 @@ alias = "d"
 description = "Run the CLI from source: `mise run dev -- observe --help`"
 run = "cargo run -p recon --"
 
+# ── Releases ─────────────────────────────────────────────────────────────────
+
+[tasks.release]
+description = "Tag v<version> and publish the GitHub release through Knope (release.yml runs this)"
+# `knope release` reads GITHUB_TOKEN; Varlock checks it against .env.schema and redacts it.
+# `--filter` loads that item alone.
+run = "varlock run --filter GITHUB_TOKEN -- knope release --verbose"
+
 # ── The documentation site ───────────────────────────────────────────────────
 
-[tasks."docs:dev"]
-description = "Serve the documentation site with hot reload"
-run = "vitepress dev docs"
-
 [tasks."docs:build"]
-description = "Build the documentation site into docs/.vitepress/dist"
-# DOCS_BASE sets the site's base path; GitHub Pages and the pull-request previews
-# both serve from a subdirectory, so the workflows set it and a local build does not.
-run = "vitepress build docs"
+description = "Build the site into docs/public, then index it for search (HUGO_BASEURL sets a deployed base URL)"
+run = ["hugo build --source docs --cleanDestinationDir", "pagefind --site docs/public"]
 
-[tasks."docs:preview"]
-description = "Serve the built documentation site locally"
-depends = ["docs:build"]
-run = "vitepress preview docs"
+[tasks."docs:dev"]
+description = "Serve the site with live reload; search needs `mise run docs:build`"
+run = "hugo server --source docs"
 
 # ── Native inspection: these observe a live Mac ──────────────────────────────
 #

@@ -9,7 +9,7 @@ self-hosted-runner:
 # required. The action's own v3 action.yml declares `client-id` and makes `app-id`
 # optional. Drop these when actionlint's metadata catches up.
 paths:
-    .github/workflows/release.yml:
+    .github/workflows/prepare-release.yml:
         ignore:
             - 'input "client-id" is not defined in action "actions/create-github-app-token@v3"'
             - 'missing input "app-id" which is required by action "actions/create-github-app-token@v3"'

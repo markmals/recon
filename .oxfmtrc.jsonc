@@ -1,9 +1,9 @@
 {
     "$schema": "node_modules/oxfmt/configuration_schema.json",
     "ignorePatterns": [
-        // Built and cached by `mise run docs:build`.
-        "docs/.vitepress/dist/**",
-        "docs/.vitepress/cache/**",
+        // Built by `mise run docs:build`.
+        "docs/public/**",
+        "docs/resources/**",
         // Cargo's build directory.
         "target/**",
         "*-lock.yaml",

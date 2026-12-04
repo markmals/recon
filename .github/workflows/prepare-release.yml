@@ -1,0 +1,67 @@
+# Keeps one release pull request open from the `release` branch, showing the next version, its
+# changelog entry, and the version-file changes Knope will make. Merging it runs release.yml.
+#
+# The branch is pushed and the pull request opened as the release GitHub App rather than with the
+# workflow's own GITHUB_TOKEN: GitHub starts no workflow for a push or pull request GITHUB_TOKEN
+# made, so CI and the Workbench checks would never run on the release pull request. The app needs
+# only the repository permissions Contents and Pull requests (read and write) and an installation
+# on this repository. Its client ID is the repository variable RELEASE_APP_CLIENT_ID and its
+# private key the repository secret RELEASE_APP_PRIVATE_KEY; without both this job fails and
+# nothing can be released.
+
+name: Prepare release
+
+on:
+    push:
+        branches: [main]
+
+permissions:
+    contents: read
+
+concurrency:
+    group: prepare-release
+    cancel-in-progress: true
+
+jobs:
+    prepare-release:
+        # The merge of the release pull request itself has nothing left to prepare.
+        if: "!startsWith(github.event.head_commit.message, 'release: prepare')"
+        runs-on: ubuntu-latest
+        # Every write below goes through the app token. Runs only for pushes to main, never
+        # pull-request code.
+        permissions:
+            contents: read
+        steps:
+            - id: app-token
+              uses: actions/create-github-app-token@v3
+              with:
+                  client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+                  private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+                  permission-contents: write
+                  permission-pull-requests: write
+            # Checking out with the app token makes Knope's `git push` push as the app.
+            - uses: actions/checkout@v7
+              with:
+                  fetch-depth: 0
+                  token: ${{ steps.app-token.outputs.token }}
+            - uses: jdx/mise-action@v5
+              with:
+                  # A release workflow must not restore a cache: a lower-trust workflow
+                  # that can write to the default branch could otherwise plant files in it.
+                  cache: false
+            - name: Configure Git
+              run: |
+                  git config user.name "github-actions[bot]"
+                  git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            # With no change files there is nothing to release, and Knope exits nonzero.
+            - name: Prepare the release pull request
+              run: |
+                  if ! ls .changeset/*.md >/dev/null 2>&1; then
+                      echo "::notice::No change files on main; nothing to release."
+                      exit 0
+                  fi
+                  mise exec -- knope prepare-release --verbose
+              env:
+                  # Knope reads pull-request details for the changelog and opens the release pull
+                  # request with this token.
+                  GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}

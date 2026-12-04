@@ -1,7 +1,6 @@
 ---
 id: guide.cli-contract
 title: Discover and Diagnose Recon
-describes: [proposal.0003, proposal.0004, proposal.0007]
 ---
 
 # Discover and Diagnose Recon
@@ -9,6 +8,8 @@ describes: [proposal.0003, proposal.0004, proposal.0007]
 ## What it does
 
 Recon describes its commands through help and a machine-readable schema. `recon context` reports the installed executable's identity, permissions, and host capabilities without requesting any permission or touching a target application.
+
+Its precise contract is specified in [Agent-Facing CLI Contract](../proposals/0003-agent-facing-cli-contract.md), [Selective Observation Output](../proposals/0004-selective-observation-output.md), and [macOS UI Interaction](../proposals/0007-macos-ui-interaction.md).
 
 ## How to use it
 

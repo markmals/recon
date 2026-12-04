@@ -1,8 +1,9 @@
 {
     "$schema": "node_modules/oxlint/configuration_schema.json",
     "ignorePatterns": [
-        "docs/.vitepress/dist/**",
-        "docs/.vitepress/cache/**",
+        // Built by `mise run docs:build`.
+        "docs/public/**",
+        "docs/resources/**",
         // Cargo's build directory.
         "target/**"
     ],
