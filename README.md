@@ -26,16 +26,15 @@ recon app launch /System/Applications/Calculator.app
 
 ## Work on the project
 
-Install [Mise](https://mise.jdx.dev), which provisions every other pinned tool — Rust, Node, pnpm, Beads, hk, Knope, Varlock, Hugo, and the Workbench package — then run:
+After cloning, run the bootstrap script, then see where the work stands and run the gate:
 
 ```sh
-mise install
-mise run setup
+./scripts/bootstrap
 mise run status
 mise run check
 ```
 
-`mise install` installs the toolchains pinned in `mise.toml` and links `.workbench` to the pinned Workbench release; `mise run setup` installs dependencies, restores this machine's Beads replica, and installs the git hooks. Both are idempotent, and `setup` is needed only once per clone. A Homebrew source build reads `rust-toolchain.toml` through Rustup instead; the two pin the same Rust version.
+`./scripts/bootstrap` installs [Mise](https://mise.jdx.dev) if it is missing, which provisions every other pinned tool — Rust, Node, pnpm, Beads, hk, Knope, Varlock, Hugo, and the Workbench package. It then trusts `mise.toml` and runs `mise install`, which installs the toolchains and links `.workbench` to the pinned Workbench release. Next it runs `mise run setup`, which installs dependencies, restores this machine's Beads replica, and installs the git hooks. Last, it checks the machine with `workbench project doctor`. At a terminal it asks before adding Mise to your shell's startup files. It is safe to run again, and `mise run doctor` repeats the check. A Homebrew source build reads `rust-toolchain.toml` through Rustup instead; the two pin the same Rust version.
 
 `mise run status` reports the current branch, pull request, proposal, and next process phase. `bd ready` lists tracked work. The project facts in [AGENTS.md](AGENTS.md) and the [Workbench](https://github.com/markmals/workbench) process the harness loads from `.workbench` govern proposals, implementation, review, and approval. A feature that chooses new behavior needs an approved proposal before code. The supplied brief informs the vision but is not an approval to implement every capability at once.
 
