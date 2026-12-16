@@ -1,0 +1,484 @@
+<!doctype html>
+<html lang="en">
+  <head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Persistent Multiplexed Host Session Daemon · Recon</title>
+<meta name="description" content="The vision, change history, and guides of Recon.">
+<link rel="stylesheet" href="/recon/pr-preview/pr-101/css/site.min.6858dcfd9ef536c6838cfcac556c73c4c9472c5186119967c658c25bd331e2b8.css" integrity="sha256-aFjc/Z71NsaDjPysVWxzxMlHLFGGEZlnxljCW9Mx4rg=">
+<script src="/recon/pr-preview/pr-101/js/search.min.91c03ab0618e873fdf0408644ae4cec995e27513bfe7aefce72be2867e757830.js" integrity="sha256-kcA6sGGOhz/fBAhkSuTOyZXidRO/56785yvihn51eDA=" defer></script>
+
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+  <a class="site-header__brand" href="/recon/pr-preview/pr-101/"><span>Recon</span>
+  </a>
+  <nav class="site-header__nav" aria-label="Main">
+    <a href="/recon/pr-preview/pr-101/vision/">Vision</a>
+    <a href="/recon/pr-preview/pr-101/guides/">Guides</a>
+    <a href="/recon/pr-preview/pr-101/proposals/" class="is-active">Change history</a>
+    <a href="/recon/pr-preview/pr-101/policies/">Policies</a>
+    <a href="/recon/pr-preview/pr-101/decisions/">Decisions</a>
+  </nav>
+  <button class="site-header__search" type="button" data-search-open aria-haspopup="dialog">
+    <span>Search</span><kbd>/</kbd>
+  </button>
+</header>
+
+    <main id="main">
+<div class="layout">
+<nav class="sidebar" aria-label="Proposals">
+  <a class="sidebar__section" href="/recon/pr-preview/pr-101/proposals/">Proposals</a>
+  <ul>
+    <li><a href="/recon/pr-preview/pr-101/proposals/0008-host-session-daemon/" aria-current="page">Persistent Multiplexed Host Session Daemon</a></li>
+    <li><a href="/recon/pr-preview/pr-101/proposals/0007-macos-ui-interaction/">macOS UI Interaction</a></li>
+    <li><a href="/recon/pr-preview/pr-101/proposals/0006-idiomatic-extension-sdks/">Idiomatic Extension SDKs</a></li>
+    <li><a href="/recon/pr-preview/pr-101/proposals/0005-native-macos-inspection/">Native macOS Inspection</a></li>
+    <li><a href="/recon/pr-preview/pr-101/proposals/0004-selective-observation-output/">Selective Observation Output</a></li>
+    <li><a href="/recon/pr-preview/pr-101/proposals/0003-agent-facing-cli-contract/">Agent-Facing CLI Contract</a></li>
+    <li><a href="/recon/pr-preview/pr-101/proposals/0002-macos-ui-observation/">macOS UI Observation</a></li>
+    <li><a href="/recon/pr-preview/pr-101/proposals/0001-macos-application-investigation/">macOS Application Investigation</a></li>
+  </ul>
+</nav>
+
+  <article class="content" data-pagefind-body><h1 id="persistent-multiplexed-host-session-daemon">Persistent Multiplexed Host Session Daemon</h1>
+<aside class="record-header" aria-label="Record metadata" data-pagefind-ignore>
+  <div class="record-header__summary"><code class="record-header__id">proposal.0008</code><span class="status status--draft">Draft</span>
+  </div>
+  <dl class="record-header__details">
+    <div><dt>Authors</dt><dd><span>Mark Malstrom</span><span>Antigravity</span></dd></div>
+  </dl>
+</aside>
+
+<h2 id="summary">Summary <a class="heading-anchor" href="#summary" aria-label="Link to this section" data-pagefind-ignore>#</a></h2>
+<p>Add an explicit local host daemon (<code>recon daemon</code>) speaking JSON-RPC 2.0 over an owner-only Unix socket and <code>--stdio</code>. It multiplexes host sessions, streams control and workspace events, runs cancellable action batches, enables opt-in CLI routing, and revises <code>policy.0005</code> to add an opt-in foreground <code>drive</code> mode with human-takeover abort.</p>
+<h2 id="motivation">Motivation <a class="heading-anchor" href="#motivation" aria-label="Link to this section" data-pagefind-ignore>#</a></h2>
+<p>Every <code>recon ui</code> command today runs as a cold, stateless, one-shot process. On macOS, each privacy-sensitive invocation re-executes itself to disclaim responsibility (<code>decision.0005</code>), starts a fresh <code>recon-ui-guard-macos</code> watcher thread and run loop, opens and closes a new Unix socket to any resident native helper, coordinates through filesystem lock files, and exits.</p>
+<p>That model works for isolated shell commands, but breaks down for interactive, multi-step, and real-time agent harnesses:</p>
+<ul>
+<li><strong>Per-command startup tax and transient observation.</strong> Paying a double-spawn disclaim, watcher startup, and helper reconnect on every observation or action adds avoidable latency and leaves no persistent process to maintain continuous desktop awareness or emit push events when focus, Spaces, targets, or windows change.</li>
+<li><strong>No push control plane or race-free cancellation.</strong> Callers cannot subscribe to desktop or session lifecycle events, pipeline a validated batch of actions, or abort in-flight work cleanly when state changes.</li>
+<li><strong>No foreground collaborative driving with human takeover.</strong> Under <code>policy.0005</code>, Recon supports only background non-interrupting actions. While background execution is essential when the person is working elsewhere, interactive desktop-control harnesses (such as OpenAI Skydive, Freefall, and Opensky) also need an explicit, opt-in foreground driving mode where physical user input immediately aborts the active turn.</li>
+<li><strong>No host-side protocol boundary for inversion of control.</strong> External agents currently pull Recon exclusively via shell invocations. Without a bidirectional, multiplexed host protocol, higher-level adapters—such as a future Agent Client Protocol (ACP) client that inverts control and pushes live observations into an agent while executing its action callbacks—have no persistent host runtime to bind to.</li>
+</ul>
+<h2 id="domain-grounding">Domain grounding <a class="heading-anchor" href="#domain-grounding" aria-label="Link to this section" data-pagefind-ignore>#</a></h2>
+<h3 id="established-context">Established context <a class="heading-anchor" href="#established-context" aria-label="Link to this section" data-pagefind-ignore>#</a></h3>
+<ul>
+<li><strong>Push-first, decoupled desktop host protocols.</strong> OpenAI’s <a href="https://openai.com/index/meet-skydive/">Skydive</a> and independent technical analysis of its macOS client show a shift away from pull-only tool calls toward a persistent host that streams desktop state continuously and exchanges explicit computer-use events (<code>computer.commands</code> / <code>computer.command.results</code>) even while actions execute.</li>
+<li><strong>Schema-validated bidirectional host/agent contracts.</strong> <a href="https://github.com/walidboulanouar/freefall"><code>walidboulanouar/freefall</code></a> (<code>protocol/README.md</code>, <code>protocol/freefall-protocol.v1.json</code>, <code>app/Sources/FreefallCore/Protocol.swift</code>) separates the platform-native host from the planner behind a strict JSON Schema (draft 2020-12, <code>additionalProperties: false</code>) with capability negotiation at session open, explicit execution modes (<code>dry-run</code>, <code>background</code>, <code>drive</code>, <code>guide</code>), target-bound fail-closed privacy (<code>pid + start_time</code>), synthetic-event tagging via <code>kCGEventSourceUserData</code> so a listen-only event tap distinguishes agent input from physical user input, immediate <code>computer.input.nack</code> on user abort (including double-<code>Esc</code>), and split per-stage timing telemetry (<code>clock.report</code>).</li>
+<li><strong>Generation-based cancellation and fast/slow dispatch.</strong> <a href="https://github.com/saadkamal/opensky"><code>saadkamal/opensky</code></a> (<code>docs/inside-opensky/README.md</code>, <code>app/input-guard.js</code>, <code>app/realtime.js</code>, <code>app/codex.js</code>) demonstrates why closing a socket or stopping a loop is insufficient for race-free takeover: an in-flight reply or late observation can still arrive after a stop. Opensky increments a monotonic <code>generation</code> counter on takeover or stop and checks it across every asynchronous boundary before executing or applying results, caps and validates action batches before execution, watches pointer displacement beyond a small logical-pixel threshold and keyboard activity for takeover, and bridges into <code>codex app-server --stdio</code> over bidirectional line-delimited JSON-RPC 2.0.</li>
+<li><strong>Agent Client Protocol (ACP).</strong> The <a href="https://agentclientprotocol.com/">Agent Client Protocol</a> standardizes bidirectional line-delimited JSON-RPC 2.0 (non-null string/integer request IDs, no batching, independent ID spaces, <code>initialize</code> → <code>session/new</code> → <code>session/prompt</code> + <code>session/update</code> notifications) where an agent calls back into client-hosted capabilities mid-turn.</li>
+<li><strong>macOS event tapping and peer credentials.</strong> Apple’s <code>CGEventTapCreate</code> (<code>kCGEventTapOptionListenOnly</code>) observes hardware input without intercepting or delaying delivery when Listen Event access is held, and <code>kCGEventSourceUserData</code> tags synthetic <code>CGEvent</code>s posted by the host. On macOS Unix domain sockets, <code>SOL_LOCAL</code> / <code>LOCAL_PEERTOKEN</code> yields the kernel-verified <code>audit_token_t</code> (<code>euid</code>, <code>pid</code>, <code>pidversion</code>) of the connected peer.</li>
+</ul>
+<h3 id="relevant-constraints-and-principles">Relevant constraints and principles <a class="heading-anchor" href="#relevant-constraints-and-principles" aria-label="Link to this section" data-pagefind-ignore>#</a></h3>
+<ul>
+<li><strong>Recon is a host workbench, not an autonomous agent (<a href="/recon/pr-preview/pr-101/vision/">VISION.md</a>).</strong> Model orchestration, audio/STT pipelines, and prompt loops belong outside Recon. The daemon owns host observation, execution, safety enforcement, and a clean protocol—not an LLM loop.</li>
+<li><strong>Distinct concepts must stay distinct.</strong> A <em>host daemon</em> (one per socket/stdio process), a <em>client connection</em>, a <em>host session</em> (multiplexed mode, generation, subscriptions, and optional target binding), and a <em>native inspection session</em> (<code>recon ui session open</code>, an injected helper capability bound to a process incarnation) have separate identities and lifecycles.</li>
+<li><strong>Background interference and foreground takeover are different states.</strong> In <code>background</code> and <code>observe</code> modes, Recon disturbing the user is a contract violation (<code>UI_INTERFERENCE</code>), whereas physical user input is benign. In <code>drive</code> mode, the agent operates the foreground desktop under an explicit exclusive lease, and physical user input is an intentional human takeover (<code>takeover</code>) that aborts the active turn cleanly without treating it as a bug.</li>
+<li><strong>Evidence provenance and honest delivery stay intact.</strong> WindowServer pixels, AX trees, and native AppKit views remain separate evidence sources. Delivered UI actions still report unverified application-level outcomes rather than claiming the target achieved a higher-level goal.</li>
+</ul>
+<h3 id="quality-bar">Quality bar <a class="heading-anchor" href="#quality-bar" aria-label="Link to this section" data-pagefind-ignore>#</a></h3>
+<ul>
+<li>One responsibility-disclaim at daemon startup keeps all privacy grants bound to <code>me.malstrom.recon</code> across all multiplexed sessions and opt-in CLI calls.</li>
+<li>Owner-only local socket permissions and kernel <code>LOCAL_PEERTOKEN</code> verification prevent unauthorized local users from connecting, and strict build/protocol handshakes refuse mismatched builds.</li>
+<li>Every <code>background</code> and <code>observe</code> operation upholds <code>policy.0005</code> with zero regressions to standalone CLI behavior.</li>
+<li>In <code>drive</code> mode, at most one session holds the desktop drive lease at a time, physical user takeover cancels an in-flight batch before the next step and rejects stale-generation commands, and no synthetic event is misclassified as physical user input.</li>
+<li>Wire payloads and errors validate against a published JSON Schema 2020-12 contract using Recon’s typed <code>ErrorCode</code> enumeration.</li>
+</ul>
+<h3 id="remaining-uncertainty">Remaining uncertainty <a class="heading-anchor" href="#remaining-uncertainty" aria-label="Link to this section" data-pagefind-ignore>#</a></h3>
+<ul>
+<li>Whether <code>drive</code> mode’s foreground input should reuse window-addressed <code>CGEventPostToPid</code> after explicit activation or post session-level <code>CGEvent</code>s (which behave like physical input on non-control regions and Mac Catalyst windows, where <a href="/recon/pr-preview/pr-101/guides/macos-ui-interaction/">guide.macos-ui-interaction</a> notes background-click limits).</li>
+<li>Whether <code>CGEventTapCreate</code> listen-only tap in <code>drive</code> mode reliably distinguishes Recon-tagged <code>kCGEventSourceUserData</code> events from physical HID input across macOS 26 and 27 without dropping or delaying user input under load; live verification against <code>ReconFixture.app</code> is required during implementation.</li>
+<li>Exact default socket path, idle timeout policy, takeover pointer threshold, and detached-session semantics (recorded in <a href="#open-questions">Open questions</a>).</li>
+</ul>
+<h2 id="existing-baseline">Existing baseline <a class="heading-anchor" href="#existing-baseline" aria-label="Link to this section" data-pagefind-ignore>#</a></h2>
+<p>Recon already provides the building blocks this daemon coordinates:</p>
+<ul>
+<li><strong>Privacy identity and disclaim:</strong> <code>crates/recon-privacy-macos/src/responsibility.rs</code> implements one-shot self-re-execution with <code>responsibility_spawnattrs_setdisclaim</code> under <a href="/recon/pr-preview/pr-101/decisions/0005-homebrew-ad-hoc-privacy-identity/">decision.0005</a>, and <code>crates/recon/src/context.rs</code> reports signing and preflight grant state without prompting.</li>
+<li><strong>No-interruption guard:</strong> <code>crates/recon-ui-guard-macos/src/focus.rs</code> already samples frontmost application, on-screen window order, active Space, pointer position, and hardware/session input counters at 10 ms intervals while subscribing to workspace activation and Space notifications on a dedicated run loop. Currently it starts fresh per command and sleeps 300 ms after interactions (<code>guarded_interaction</code>), rather than running persistently.</li>
+<li><strong>Local IPC security and native session lifecycle:</strong> <code>crates/recon-native-access-macos/src/transport.rs</code>, <code>session.rs</code>, and <code>store.rs</code> already enforce <code>0700</code>/<code>0600</code> Unix socket checks, <code>LOCAL_PEERTOKEN</code> audit-token inspection, pre-allocation frame caps, incarnation binding (<code>pid</code> + <code>pidversion</code>), per-incarnation read guards, and explicit <code>CloseUnconfirmed</code> reconciliation. Each CLI call currently reconnects per request and relies on disk locks; store records are not yet boot-scoped (tracked separately in Beads <code>recon-h3u</code>).</li>
+<li><strong>Command registry and typed errors:</strong> <code>crates/recon/src/cli/registry.rs</code> and <code>crates/recon-core/src/error.rs</code> supply a single source of truth for parsing, help, JSON Schema 2020-12 output schemas, and stable <code>ErrorCode</code> classification under <a href="/recon/pr-preview/pr-101/policies/0001-cli-command-and-error-contract/">policy.0001</a>.</li>
+<li><strong>Observation and interaction primitives:</strong> <code>recon-applications-macos</code>, <code>recon-window-server-macos</code>, <code>recon-accessibility-macos</code>, <code>recon-native-access-macos</code>, and <code>recon-input-macos</code> implement all current app, window, AX, screenshot, native view, correlate, click, scroll, and key operations, with <a href="/recon/pr-preview/pr-101/guides/macos-ui-interaction/">guides/macos-ui-interaction.md</a> documenting their current contracts.</li>
+</ul>
+<p>What is missing in the baseline is a persistent host process, a client-facing wire protocol, multiplexed host sessions, push event delivery, generation-checked cancellable action batches, and an opt-in foreground <code>drive</code> mode with takeover detection.</p>
+<h2 id="proposed-solution">Proposed solution <a class="heading-anchor" href="#proposed-solution" aria-label="Link to this section" data-pagefind-ignore>#</a></h2>
+<p>Add a persistent, explicitly managed local host daemon to the <code>recon</code> executable (<code>recon daemon start | stop | status | serve --stdio</code>) exposing a schema-validated, bidirectional <strong>line-delimited JSON-RPC 2.0 (NDJSON)</strong> protocol over an owner-only Unix domain socket and <code>--stdio</code>.</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl"># Start the local host daemon (disclaims privacy responsibility once)
+</span></span><span class="line"><span class="cl">recon daemon start
+</span></span><span class="line"><span class="cl">  → { &#34;pid&#34;: 41203, &#34;pidversion&#34;: 9182, &#34;socket&#34;: &#34;&lt;owner-private-path&gt;&#34;, &#34;protocolVersion&#34;: 1, &#34;build&#34;: &#34;...&#34; }
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"># Opt-in CLI calls reuse the warm daemon instead of cold-spawning
+</span></span><span class="line"><span class="cl">recon ui windows &#34;Notes&#34; --daemon
+</span></span><span class="line"><span class="cl">  → dispatches over the daemon socket and prints the same JSON contract
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"># External client / harness multiplexes sessions &amp; subscribes to push events
+</span></span><span class="line"><span class="cl">→ {&#34;jsonrpc&#34;:&#34;2.0&#34;,&#34;id&#34;:1,&#34;method&#34;:&#34;initialize&#34;,&#34;params&#34;:{&#34;protocolVersion&#34;:1,&#34;client&#34;:{&#34;name&#34;:&#34;harness&#34;,&#34;version&#34;:&#34;0.1&#34;}}}
+</span></span><span class="line"><span class="cl">← {&#34;jsonrpc&#34;:&#34;2.0&#34;,&#34;id&#34;:1,&#34;result&#34;:{&#34;protocolVersion&#34;:1,&#34;build&#34;:&#34;...&#34;,&#34;capabilities&#34;:{...}}}
+</span></span><span class="line"><span class="cl">→ {&#34;jsonrpc&#34;:&#34;2.0&#34;,&#34;id&#34;:2,&#34;method&#34;:&#34;session/create&#34;,&#34;params&#34;:{&#34;mode&#34;:&#34;drive&#34;,&#34;subscriptions&#34;:[&#34;control&#34;,&#34;workspace&#34;,&#34;windows&#34;]}}
+</span></span><span class="line"><span class="cl">← {&#34;jsonrpc&#34;:&#34;2.0&#34;,&#34;id&#34;:2,&#34;result&#34;:{&#34;sessionId&#34;:&#34;hs_...&#34;,&#34;mode&#34;:&#34;drive&#34;,&#34;generation&#34;:1,&#34;driveLease&#34;:true}}
+</span></span><span class="line"><span class="cl">→ {&#34;jsonrpc&#34;:&#34;2.0&#34;,&#34;id&#34;:3,&#34;method&#34;:&#34;session/execute&#34;,&#34;params&#34;:{&#34;sessionId&#34;:&#34;hs_...&#34;,&#34;expectedGeneration&#34;:1,&#34;actions&#34;:[...]}}
+</span></span><span class="line"><span class="cl">← {&#34;jsonrpc&#34;:&#34;2.0&#34;,&#34;method&#34;:&#34;session/event&#34;,&#34;params&#34;:{&#34;sessionId&#34;:&#34;hs_...&#34;,&#34;generation&#34;:2,&#34;seq&#34;:14,&#34;event&#34;:{&#34;type&#34;:&#34;takeover&#34;,&#34;reason&#34;:&#34;pointer_moved&#34;}}}
+</span></span><span class="line"><span class="cl">← {&#34;jsonrpc&#34;:&#34;2.0&#34;,&#34;id&#34;:3,&#34;result&#34;:{&#34;generation&#34;:2,&#34;aborted&#34;:true,&#34;completed&#34;:1,&#34;steps&#34;:[...],&#34;timing&#34;:{...}}}</span></span></code></pre></div><p>Standalone one-shot <code>recon</code> commands remain unchanged by default. Existing <code>recon ui session</code> native helper attachments stay distinct from host sessions and are coordinated safely inside the daemon.</p>
+<h2 id="detailed-design">Detailed design <a class="heading-anchor" href="#detailed-design" aria-label="Link to this section" data-pagefind-ignore>#</a></h2>
+<h3 id="1-affected-sources-and-policy-delta">1. Affected sources and policy delta <a class="heading-anchor" href="#1-affected-sources-and-policy-delta" aria-label="Link to this section" data-pagefind-ignore>#</a></h3>
+<ul>
+<li><strong><a href="/recon/pr-preview/pr-101/policies/0005-ui-no-interruption/">policies/0005-ui-no-interruption.md</a> (proposed revision):</strong> Retain strict zero-interruption as the invariant for all standalone <code>recon ui</code> CLI commands and for all daemon host sessions in <code>observe</code>, <code>dry-run</code>, and <code>background</code> (default) modes. Add one explicit, bounded exception: a daemon host session opened with <code>mode: &quot;drive&quot;</code> may activate targets and post foreground input under an exclusive desktop drive lease, provided the daemon continuously monitors physical user input and aborts the active turn immediately on human takeover (pointer movement, keyboard input, or double-<code>Esc</code>) without attempting to restore focus or undo completed input.</li>
+<li><strong><a href="/recon/pr-preview/pr-101/policies/0001-cli-command-and-error-contract/">policies/0001-cli-command-and-error-contract.md</a> &amp; <code>crates/recon/src/cli/registry.rs</code>:</strong> Register the <code>recon daemon</code> command group (<code>start</code>, <code>stop</code>, <code>status</code>, <code>serve</code>), the opt-in daemon routing option on existing commands, and the new daemon/protocol error codes in the single command registry and <code>recon schema</code> output.</li>
+<li><strong><a href="/recon/pr-preview/pr-101/decisions/0005-homebrew-ad-hoc-privacy-identity/">decisions/0005-homebrew-ad-hoc-privacy-identity.md</a> &amp; <code>crates/recon-privacy-macos/src/responsibility.rs</code>:</strong> Preserve <code>me.malstrom.recon</code> executable-owned privacy identity. <code>recon daemon start</code> and <code>recon daemon serve --stdio</code> perform the single responsibility-disclaim re-execution at daemon startup before binding the socket or accepting protocol traffic, so subsequent daemon-dispatched requests never re-execute. A daemon fails startup cleanly if it cannot become responsible for its own privacy identity.</li>
+<li><strong><a href="https://github.com/markmals/recon/blob/main/crates/recon-core/src/error.rs">crates/recon-core/src/error.rs</a>:</strong> Add typed <code>ErrorCode</code> variants needed by the daemon and protocol (see §7), keeping all existing error codes, exit statuses, and retryability semantics unchanged.</li>
+<li><strong><a href="https://github.com/markmals/recon/blob/main/crates/recon-ui-guard-macos/src/focus.rs">crates/recon-ui-guard-macos/src/focus.rs</a>:</strong> Evolve the guard internals so a persistent monitor can run continuously inside the daemon, serving concurrent <code>background</code>/<code>observe</code> operation scopes while also driving workspace/window change notifications and the <code>drive</code>-mode human-takeover listener without breaking the one-shot <code>guarded</code> / <code>guarded_interaction</code> APIs used by standalone CLI calls.</li>
+<li><strong><a href="https://github.com/markmals/recon/blob/main/crates/recon-native-access-macos/src/session.rs">crates/recon-native-access-macos/src/session.rs</a> &amp; <code>store.rs</code>:</strong> Preserve the helper protocol, incarnation checks, <code>CloseUnconfirmed</code> reconciliation, and on-disk <code>SessionStore</code> format. When running inside the daemon, native helper sessions are coordinated through the daemon’s serialized per-incarnation execution tracker alongside the existing store, keeping standalone CLI interoperability intact.</li>
+<li><strong>New current homes required:</strong>
+<ul>
+<li>A versioned JSON Schema 2020-12 protocol specification (e.g., <code>protocol/host-daemon.v1.json</code>) validated by automated contract tests in <code>mise run check</code> (analogous to Freefall’s <code>freefall-protocol.v1.json</code>).</li>
+<li>A new user guide <code>guides/host-daemon.md</code>, plus targeted updates to <code>guides/cli-contract.md</code> and <code>guides/macos-ui-interaction.md</code> covering opt-in daemon routing and <code>drive</code> mode.</li>
+</ul>
+</li>
+</ul>
+<h3 id="2-daemon-lifecycle-and-cli-surface">2. Daemon lifecycle and CLI surface <a class="heading-anchor" href="#2-daemon-lifecycle-and-cli-surface" aria-label="Link to this section" data-pagefind-ignore>#</a></h3>
+<p>All new commands are registered in <code>crates/recon/src/cli/registry.rs</code>:</p>
+<ul>
+<li><code>recon daemon start [--socket PATH] [--foreground]</code>:
+<ul>
+<li>Disclaims privacy responsibility once (<code>decision.0005</code>).</li>
+<li>Verifies or creates the parent directory as mode <code>0700</code> owned by the current effective UID, binds the Unix domain socket as mode <code>0600</code>, and writes a peer-verifiable owner-only runtime descriptor (PID, <code>pidversion</code>, build commit/version, protocol version, socket path).</li>
+<li>Refuses to overwrite a live socket held by another process (<code>DAEMON_ALREADY_RUNNING</code>); cleans up a confirmed stale socket file whose owning process is absent before binding.</li>
+<li>Emits one JSON object describing the running daemon (PID, <code>pidversion</code>, socket path, build revision, protocol version) once listening, then detaches unless <code>--foreground</code> is set.</li>
+</ul>
+</li>
+<li><code>recon daemon status [--socket PATH]</code>:
+<ul>
+<li>Read-only; never spawns or modifies the daemon. Connects to the socket, verifies <code>LOCAL_PEERTOKEN</code> UID ownership, queries daemon status/handshake metadata, and reports running state, PID/<code>pidversion</code>, build match against this CLI binary, protocol version, active client/session counts, and whether a <code>drive</code> lease is held.</li>
+</ul>
+</li>
+<li><code>recon daemon stop [--socket PATH]</code>:
+<ul>
+<li>Requests graceful shutdown over the verified socket. The daemon cancels any active host sessions, releases any <code>drive</code> lease, closes client connections cleanly, removes its socket file, and exits. Does <strong>not</strong> silently forge closure of resident native helper sessions; existing native helper records remain explicitly reconcilable via <code>ui session close</code>.</li>
+</ul>
+</li>
+<li><code>recon daemon serve --stdio</code>:
+<ul>
+<li>Disclaims privacy responsibility once and serves the identical JSON-RPC 2.0 NDJSON protocol to a single client over <code>stdin</code>/<code>stdout</code> (diagnostics on <code>stderr</code>), without binding a Unix socket. Exiting <code>stdin</code> EOF cleanly cancels all host sessions owned by that connection and exits.</li>
+</ul>
+</li>
+<li><strong>Opt-in CLI routing:</strong>
+<ul>
+<li>Existing <code>recon app</code>, <code>recon ui</code>, and <code>recon context</code> commands keep their standalone one-shot behavior by default.</li>
+<li>Passing the opt-in daemon selector (see <a href="#open-questions">Open questions</a>) dispatches the parsed command request to the running daemon over its Unix socket, verifies build/protocol compatibility, prints the identical JSON response (or typed JSON error on <code>stderr</code> with matching exit code), and does not re-execute locally.</li>
+<li><code>recon ui session prepare-host</code> remains interactive and is never routed through the daemon (<code>INVALID_ARGUMENT</code> if combined with daemon routing).</li>
+</ul>
+</li>
+</ul>
+<h3 id="3-transport-security-and-framing">3. Transport, security, and framing <a class="heading-anchor" href="#3-transport-security-and-framing" aria-label="Link to this section" data-pagefind-ignore>#</a></h3>
+<ul>
+<li><strong>Unix domain socket security:</strong> Matches <code>crates/recon-native-access-macos/src/transport.rs</code>: directory mode <code>0700</code>, socket mode <code>0600</code>, owner UID check before connect, and kernel <code>LOCAL_PEERTOKEN</code> (<code>audit_token_t</code>) verification on every accepted connection. Connections from a different UID are closed immediately before reading any frame.</li>
+<li><strong>Line-delimited JSON-RPC 2.0 (NDJSON):</strong>
+<ul>
+<li>One UTF-8 JSON object per <code>\n</code>-terminated line, with an enforced maximum incoming line size cap (e.g., 1 MiB) checked while reading so a peer cannot force unbounded allocation.</li>
+<li>Follows ACP’s JSON-RPC 2.0 profile: <code>&quot;jsonrpc&quot;: &quot;2.0&quot;</code>, request <code>id</code> must be a non-null string or integer, JSON-RPC batch arrays are rejected (<code>-32600</code> / <code>INVALID_ARGUMENT</code>), and client and server manage independent request ID namespaces.</li>
+<li>Requests expect a matching response (<code>result</code> or <code>error</code>); server-to-client push events use JSON-RPC notifications (<code>method</code> without <code>id</code>).</li>
+<li>JSON-RPC <code>error.data</code> always carries Recon’s structured error envelope (<code>code</code>, <code>retryable</code>, <code>details</code>) from <code>crates/recon-core/src/error.rs</code> so callers never parse English strings.</li>
+</ul>
+</li>
+<li><strong>Strict schema and version negotiation:</strong>
+<ul>
+<li>Every connection must complete <code>initialize</code> before invoking other methods.</li>
+<li><code>initialize</code> exchanges <code>protocolVersion</code>, client identity, Recon build version/commit, and negotiated <code>capabilities</code> (e.g., <code>modes</code>, <code>subscriptions</code>, <code>actionBatches</code>, reserving capability keys for future binary media channels and <code>AXObserver</code> streams).</li>
+<li>Unknown fields in protocol messages are rejected (<code>additionalProperties: false</code> in <code>protocol/host-daemon.v1.json</code>).</li>
+<li>When the connecting CLI or client requires a matching build/protocol (including opt-in CLI routing under <code>decision.0005</code>’s ad-hoc signing), a mismatch fails explicitly with <code>DAEMON_VERSION_MISMATCH</code> rather than degrading silently.</li>
+</ul>
+</li>
+</ul>
+<h3 id="4-multiplexed-session-ontology">4. Multiplexed session ontology <a class="heading-anchor" href="#4-multiplexed-session-ontology" aria-label="Link to this section" data-pagefind-ignore>#</a></h3>
+<p>The daemon separates four identities:</p>
+<table>
+	<thead>
+			<tr>
+					<th>Entity</th>
+					<th>Identifier</th>
+					<th>Cardinality &amp; lifecycle</th>
+			</tr>
+	</thead>
+	<tbody>
+			<tr>
+					<td><strong>Host daemon</strong></td>
+					<td><code>(pid, pidversion, socket)</code></td>
+					<td>One per socket path (or one <code>--stdio</code> process).</td>
+			</tr>
+			<tr>
+					<td><strong>Client connection</strong></td>
+					<td>Internal connection ID</td>
+					<td>Many concurrent UDS clients per daemon (1 for <code>--stdio</code>).</td>
+			</tr>
+			<tr>
+					<td><strong>Host session</strong></td>
+					<td><code>sessionId</code> (e.g., <code>hs_&lt;hex&gt;</code>)</td>
+					<td>Many multiplexed per connection. Owns <code>mode</code>, monotonic <code>generation</code>, optional target binding <code>(bundlePath, bundleId, pid, pidversion)</code>, and active event subscriptions.</td>
+			</tr>
+			<tr>
+					<td><strong>Native inspection session</strong></td>
+					<td><code>nativeSessionId</code> (existing 32-hex ID)</td>
+					<td>Bound 1:1 to a target process incarnation’s resident Swift helper (<code>ui session open</code>). Independent lifecycle; referenced explicitly by host sessions for <code>ui view</code> / Catalyst key operations.</td>
+			</tr>
+	</tbody>
+</table>
+<p>Core host-session RPC methods:</p>
+<ul>
+<li><code>session/create</code>: creates a host session with <code>mode</code> (<code>&quot;observe&quot; | &quot;dry-run&quot; | &quot;background&quot; | &quot;drive&quot;</code>, default <code>&quot;background&quot;</code>), optional <code>target</code> binding (resolved via existing exact bundle/instance grammar and locked to <code>(pid, pidversion)</code>), and optional initial <code>subscriptions</code>. Returns <code>sessionId</code>, <code>mode</code>, <code>generation: 1</code>, resolved target incarnation (if bound), and <code>driveLease: bool</code>.</li>
+<li><code>session/update</code>: updates a host session’s <code>mode</code> or <code>subscriptions</code> (acquiring or releasing the exclusive desktop drive lease when entering/leaving <code>drive</code> mode; entering <code>drive</code> when another session holds the lease fails with <code>SESSION_BUSY</code> without mutating either session).</li>
+<li><code>session/cancel</code>: immediately increments the session’s <code>generation</code>, stops any running action batch before its next step, and returns the new <code>generation</code>.</li>
+<li><code>session/close</code>: cancels in-flight work, releases subscriptions and any <code>drive</code> lease, and removes the host session.</li>
+<li><code>session/list</code>: lists active host sessions visible on the connection (or daemon-wide summary for <code>daemon status</code>).</li>
+</ul>
+<p>When a client connection closes unexpectedly, the daemon immediately cancels in-flight batches for all host sessions owned by that connection and releases any held <code>drive</code> lease so a crashed harness can never strand the desktop or block future <code>drive</code> sessions.</p>
+<h3 id="5-execution-modes-drive-takeover-and-cancellable-action-batches">5. Execution modes, <code>drive</code> takeover, and cancellable action batches <a class="heading-anchor" href="#5-execution-modes-drive-takeover-and-cancellable-action-batches" aria-label="Link to this section" data-pagefind-ignore>#</a></h3>
+<h4 id="mode-enforcement">Mode enforcement <a class="heading-anchor" href="#mode-enforcement" aria-label="Link to this section" data-pagefind-ignore>#</a></h4>
+<table>
+	<thead>
+			<tr>
+					<th>Mode</th>
+					<th>Observations</th>
+					<th>Action execution</th>
+					<th>Guard / takeover contract</th>
+			</tr>
+	</thead>
+	<tbody>
+			<tr>
+					<td><code>observe</code></td>
+					<td>Allowed</td>
+					<td>Refused (<code>ACTION_UNAVAILABLE</code>)</td>
+					<td><code>policy.0005</code> continuous no-interruption watch</td>
+			</tr>
+			<tr>
+					<td><code>dry-run</code></td>
+					<td>Allowed</td>
+					<td>Validated &amp; target-resolved; posts <strong>no</strong> OS events; returns planned steps</td>
+					<td><code>policy.0005</code> continuous no-interruption watch</td>
+			</tr>
+			<tr>
+					<td><code>background</code> <em>(default)</em></td>
+					<td>Allowed</td>
+					<td>Background-only Recon actions (<code>click</code>, <code>scroll</code>, <code>key</code>, native requests)</td>
+					<td><code>policy.0005</code> strict no-interruption watch; disturbance fails with <code>UI_INTERFERENCE</code> and emits an <code>interference</code> event</td>
+			</tr>
+			<tr>
+					<td><code>drive</code> <em>(opt-in)</em></td>
+					<td>Allowed</td>
+					<td>Foreground-capable actions (<code>activate</code>, <code>click</code>, <code>scroll</code>, <code>key</code>); exclusive desktop drive lease</td>
+					<td>Continuous human-takeover watch; physical pointer move, physical key press, or double-<code>Esc</code> increments <code>generation</code>, halts execution, and emits a <code>takeover</code> event</td>
+			</tr>
+	</tbody>
+</table>
+<h4 id="synthetic-event-tagging-and-takeover-detection-drive-mode">Synthetic event tagging and takeover detection (<code>drive</code> mode) <a class="heading-anchor" href="#synthetic-event-tagging-and-takeover-detection-drive-mode" aria-label="Link to this section" data-pagefind-ignore>#</a></h4>
+<ul>
+<li>Every synthetic <code>CGEvent</code> posted by Recon in <code>drive</code> mode carries a dedicated Recon tag in <code>kCGEventSourceUserData</code> so the daemon’s listen-only event tap distinguishes Recon’s own input from physical user input.</li>
+<li>While a <code>drive</code> session is active (and whenever a <code>drive</code> action batch is executing), the daemon watches for:
+<ol>
+<li>Physical pointer movement exceeding the takeover threshold from the last observed/expected position;</li>
+<li>Any untagged physical keyboard key-down or mouse-button-down event;</li>
+<li>Global double-<code>Esc</code> abort within a short window (e.g., 500 ms).</li>
+</ol>
+</li>
+<li>Upon detecting takeover, the daemon synchronously increments the <code>drive</code> session’s <code>generation</code>, sets its cancellation flag so any running action batch stops before its next step (sending only owed key/button release events to avoid stuck modifiers, matching <code>proposal.0007</code>), and pushes a <code>session/event</code> notification (<code>type: &quot;takeover&quot;</code>, naming the trigger reason and the new <code>generation</code>).</li>
+<li>Takeover never attempts to restore focus, warp the pointer back, or undo already-delivered input.</li>
+</ul>
+<h4 id="capability-rpcs-and-cancellable-action-batches">Capability RPCs and cancellable action batches <a class="heading-anchor" href="#capability-rpcs-and-cancellable-action-batches" aria-label="Link to this section" data-pagefind-ignore>#</a></h4>
+<ul>
+<li><strong>Observation &amp; management RPCs</strong> wrap Recon’s existing capabilities under the host session’s mode, target binding, and guard without changing evidence semantics:
+<ul>
+<li><code>app/list</code>, <code>app/inspect</code>, <code>app/launch</code></li>
+<li><code>ui/windows</code>, <code>ui/ax/tree</code>, <code>ui/screenshot</code>, <code>ui/correlate</code></li>
+<li><code>ui/native/preflight</code>, <code>ui/native/open</code>, <code>ui/native/close</code>, <code>ui/native/view/*</code></li>
+<li><code>context/read</code></li>
+</ul>
+</li>
+<li><strong>Action batches (<code>session/execute</code>)</strong>:
+<ul>
+<li>Accepts <code>sessionId</code>, optional <code>expectedGeneration</code>, an ordered non-empty <code>actions</code> array (capped at a bounded maximum, e.g. 16 steps), and per-step payloads reusing Recon’s validated <code>click</code>, <code>scroll</code>, <code>key</code> grammars plus <code>activate</code> (valid only in <code>drive</code> mode; refused in <code>background</code>/<code>observe</code>).</li>
+<li>Validates the entire batch syntactically before executing step 1.</li>
+<li>Before each step, checks <code>session.generation == expectedGeneration</code> (if supplied) and re-checks target incarnation/window liveness.</li>
+<li>If <code>generation</code> advances mid-batch (via <code>session/cancel</code> or human <code>takeover</code>), execution stops before the next step and returns partial results with <code>aborted: true</code>, <code>abortReason</code>, <code>generation</code>, per-step outcomes (<code>outcome: &quot;unverified&quot;</code> for delivered steps, <code>skipped</code> for unexecuted steps), and per-step timing telemetry (lookup, dispatch, settle).</li>
+<li>If <code>expectedGeneration</code> is already behind <code>session.generation</code> upon arrival, the request fails immediately with <code>GENERATION_MISMATCH</code> without executing any step.</li>
+<li>All mutating operations on the same target process incarnation are serialized inside the daemon so concurrent sessions cannot interleave conflicting events or helper reads.</li>
+</ul>
+</li>
+</ul>
+<h3 id="6-push-event-subscriptions">6. Push event subscriptions <a class="heading-anchor" href="#6-push-event-subscriptions" aria-label="Link to this section" data-pagefind-ignore>#</a></h3>
+<p>Host sessions subscribe to named topic groups (<code>control</code>, <code>workspace</code>, <code>windows</code>). The daemon emits JSON-RPC notifications:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-json" data-lang="json"><span class="line"><span class="cl"><span class="p">{</span>
+</span></span><span class="line"><span class="cl">    <span class="nt">&#34;jsonrpc&#34;</span><span class="p">:</span> <span class="s2">&#34;2.0&#34;</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">    <span class="nt">&#34;method&#34;</span><span class="p">:</span> <span class="s2">&#34;session/event&#34;</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">    <span class="nt">&#34;params&#34;</span><span class="p">:</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">        <span class="nt">&#34;sessionId&#34;</span><span class="p">:</span> <span class="s2">&#34;hs_...&#34;</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">        <span class="nt">&#34;generation&#34;</span><span class="p">:</span> <span class="mi">2</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">        <span class="nt">&#34;seq&#34;</span><span class="p">:</span> <span class="mi">14</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">        <span class="nt">&#34;tsMs&#34;</span><span class="p">:</span> <span class="mi">1797462400123</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">        <span class="nt">&#34;event&#34;</span><span class="p">:</span> <span class="p">{</span> <span class="nt">&#34;type&#34;</span><span class="p">:</span> <span class="s2">&#34;...&#34;</span> <span class="p">}</span>
+</span></span><span class="line"><span class="cl">    <span class="p">}</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span></span></span></code></pre></div><ul>
+<li><strong><code>control</code> topic</strong> (enabled by default for every host session):
+<ul>
+<li><code>takeover</code> — human takeover detected in <code>drive</code> mode (<code>reason</code>: <code>pointer_moved</code> | <code>key_input</code> | <code>button_input</code> | <code>double_escape</code>, new <code>generation</code>).</li>
+<li><code>interference</code> — <code>policy.0005</code> disturbance observed during <code>background</code>/<code>observe</code> work (carrying the existing <code>InterferenceEvidence</code> structure).</li>
+<li><code>session_state</code> — host session <code>created</code>, <code>mode_changed</code>, <code>cancelled</code>, or <code>closed</code>.</li>
+<li><code>target_exited</code> — a bound target incarnation exited or changed <code>pidversion</code>.</li>
+<li><code>native_session_state</code> — state transitions (<code>opened</code>, <code>closed</code>, <code>close_unconfirmed</code>, <code>reconciled</code>) for native attachments referenced by the session.</li>
+</ul>
+</li>
+<li><strong><code>workspace</code> topic</strong> (opt-in):
+<ul>
+<li><code>frontmost_changed</code> — frontmost application PID/bundle changed.</li>
+<li><code>space_changed</code> — active macOS Space changed.</li>
+<li><code>app_launched</code> / <code>app_terminated</code> — workspace application lifecycle changes.</li>
+</ul>
+</li>
+<li><strong><code>windows</code> topic</strong> (opt-in; requires either a session target binding or explicit watched targets):
+<ul>
+<li><code>windows_changed</code> — bounded diff (added, removed, resized/moved window IDs) for watched target incarnations, coalesced on a configurable/bounded cadence so bursty UI animations do not flood slow clients.</li>
+</ul>
+</li>
+<li><strong>Backpressure:</strong> Each client connection maintains a bounded outbound notification queue; if a client stops reading and overflows its queue, control events (<code>takeover</code>, <code>session_state</code>) are never silently dropped behind workspace/window bursts—workspace/window deltas coalesce or report a <code>droppedEvents</code> count, and an unresponsive connection is closed cleanly with its sessions cancelled.</li>
+</ul>
+<h3 id="7-typed-error-additions">7. Typed error additions <a class="heading-anchor" href="#7-typed-error-additions" aria-label="Link to this section" data-pagefind-ignore>#</a></h3>
+<p>New <code>ErrorCode</code> variants added to <code>crates/recon-core/src/error.rs</code> and published in <code>recon schema</code>:</p>
+<ul>
+<li><code>DAEMON_UNAVAILABLE</code> — requested daemon socket is not running or cannot be reached (non-retryable unless operator starts the daemon).</li>
+<li><code>DAEMON_ALREADY_RUNNING</code> — <code>recon daemon start</code> found an already-live daemon at the target socket.</li>
+<li><code>DAEMON_VERSION_MISMATCH</code> — running daemon’s build revision or protocol version does not match the client’s requirement.</li>
+<li><code>SESSION_BUSY</code> — another session already holds the exclusive desktop <code>drive</code> lease (or a conflicting exclusive operation is in flight).</li>
+<li><code>GENERATION_MISMATCH</code> — command’s <code>expectedGeneration</code> is stale because the host session was cancelled or taken over by the user.</li>
+</ul>
+<h2 id="compatibility">Compatibility <a class="heading-anchor" href="#compatibility" aria-label="Link to this section" data-pagefind-ignore>#</a></h2>
+<ul>
+<li><strong>Standalone CLI:</strong> Fully backward-compatible. All existing <code>recon</code> commands run standalone by default with unchanged flags, JSON schemas, exit codes, and <code>policy.0005</code> guarantees.</li>
+<li><strong>Existing native sessions:</strong> On-disk <code>SessionStore</code> records and the injected helper wire protocol (<code>HELPER_PROTOCOL = 2</code>) remain compatible; no helper binary protocol change is required by this proposal.</li>
+<li><strong><code>policy.0005</code> revision:</strong> Opt-in only. No existing caller enters <code>drive</code> mode without explicitly creating or updating a daemon host session with <code>mode: &quot;drive&quot;</code>.</li>
+</ul>
+<h2 id="implications-on-adoption">Implications on adoption <a class="heading-anchor" href="#implications-on-adoption" aria-label="Link to this section" data-pagefind-ignore>#</a></h2>
+<ul>
+<li>No new setup steps for users who continue using standalone <code>recon</code> CLI commands.</li>
+<li>Users who run <code>recon daemon start</code> or <code>recon daemon serve --stdio</code> continue granting Accessibility, Screen Recording, and Post Event permissions to the <code>recon</code> executable (<code>me.malstrom.recon</code>), with grants re-applied after ad-hoc Homebrew upgrades per <a href="/recon/pr-preview/pr-101/decisions/0005-homebrew-ad-hoc-privacy-identity/">decision.0005</a>. After upgrading <code>recon</code>, an already-running older daemon must be stopped and restarted so the CLI/client build check succeeds.</li>
+<li>Using <code>drive</code> mode’s keyboard/double-<code>Esc</code> takeover detection may additionally require macOS Input Monitoring (Listen Event) permission on <code>recon</code> (see <a href="#open-questions">Open questions</a>).</li>
+<li>Adoption is completely reversible: stopping the daemon and omitting opt-in daemon routing returns Recon to pure one-shot CLI execution.</li>
+</ul>
+<h2 id="scope">Scope <a class="heading-anchor" href="#scope" aria-label="Link to this section" data-pagefind-ignore>#</a></h2>
+<ul>
+<li>Revise <a href="/recon/pr-preview/pr-101/policies/0005-ui-no-interruption/">policies/0005-ui-no-interruption.md</a> (after human approval) to document the opt-in <code>drive</code> mode and human-takeover abort contract.</li>
+<li>Add the host daemon runtime, owner-only UDS listener + <code>--stdio</code> transport, <code>LOCAL_PEERTOKEN</code> verification, and NDJSON JSON-RPC 2.0 server (in a dedicated crate or workspace module structure adhering to <code>mise run crates</code>).</li>
+<li>Publish <code>protocol/host-daemon.v1.json</code> (JSON Schema 2020-12) and contract tests verifying request/response/notification schemas and <code>additionalProperties: false</code>.</li>
+<li>Add <code>recon daemon start | stop | status | serve</code> commands, opt-in CLI daemon routing, and the new <code>ErrorCode</code> variants in <code>crates/recon/src/cli/registry.rs</code> and <code>crates/recon-core/src/error.rs</code>.</li>
+<li>Refactor <code>recon-ui-guard-macos</code> to support a persistent daemon monitor alongside one-shot guards, adding <code>drive</code>-mode synthetic event tagging and physical takeover detection (pointer, keyboard/button, double-<code>Esc</code>).</li>
+<li>Implement multiplexed host sessions, exclusive <code>drive</code> lease management, generation-checked cancellable action batches (<code>session/execute</code>), native-session coordination, and <code>control</code> / <code>workspace</code> / <code>windows</code> push event subscriptions.</li>
+<li>Add unit, integration, protocol-schema, and live macOS fixture tests (against <code>ReconFixture.app</code>, including multi-client multiplexing, opt-in CLI routing, <code>background</code> interference rejection, and <code>drive</code> takeover abort), plus <code>guides/host-daemon.md</code> and updates to <code>guides/cli-contract.md</code> and <code>guides/macos-ui-interaction.md</code>.</li>
+</ul>
+<h3 id="out-of-scope">Out of scope <a class="heading-anchor" href="#out-of-scope" aria-label="Link to this section" data-pagefind-ignore>#</a></h3>
+<ul>
+<li><strong>Continuous binary visual/video frame streaming (Shape B):</strong> ScreenCaptureKit streaming, change-gated dirty-rect diffing (like Freefall’s <code>FrameGate</code>), and out-of-band binary frame transport (<code>SCM_RIGHTS</code> / dedicated media socket) are deferred to a follow-on proposal so this slice stays focused on the control plane, multiplexing, and safety invariants.</li>
+<li><strong>Live <code>AXObserver</code> push notifications:</strong> Per-PID accessibility observer run loops and AX notification throttling are deferred to a follow-on proposal.</li>
+<li><strong>ACP client adapter:</strong> Connecting Recon’s daemon to an external ACP-speaking agent to provide a Skydive-style inversion-of-control harness is a separate follow-on proposal (and cleanly layered on top of this JSON-RPC 2.0 protocol).</li>
+<li><strong>Audio, STT/TTS, LLM/model loops, and on-screen drawing overlays:</strong> LLM orchestration remains a <a href="/recon/pr-preview/pr-101/vision/">VISION.md</a> non-goal; visual annotations (<code>ink.draw</code>) and audio pipelines are outside this proposal.</li>
+<li><strong>Remote network / TCP WebSocket exposure:</strong> The daemon listens only on local owner-private Unix domain sockets or <code>--stdio</code>. Authenticated remote hosts remain future work per <a href="/recon/pr-preview/pr-101/vision/">VISION.md</a>.</li>
+<li><strong>New input gesture primitives:</strong> Hover, drag-and-drop, trackpad gestures, and arbitrary text injection remain outside scope.</li>
+</ul>
+<h2 id="preview">Preview <a class="heading-anchor" href="#preview" aria-label="Link to this section" data-pagefind-ignore>#</a></h2>
+<ul>
+<li><strong>Artifact:</strong> Installable <code>recon</code> executable (built locally and uploaded via the PR’s <code>macos-preview</code> <code>recon-macos-arm64</code> archive alongside <code>ReconFixture.app</code>).</li>
+<li><strong>Reason:</strong> Recon is a macOS CLI whose daemon lifecycle, <code>LOCAL_PEERTOKEN</code> Unix socket, opt-in CLI routing, persistent guard, and <code>drive</code>-mode human takeover must be exercised live against a real running macOS desktop and <code>ReconFixture.app</code>.</li>
+</ul>
+<h2 id="policies-and-decisions-checked">Policies and decisions checked <a class="heading-anchor" href="#policies-and-decisions-checked" aria-label="Link to this section" data-pagefind-ignore>#</a></h2>
+<ul>
+<li><strong><a href="/recon/pr-preview/pr-101/policies/0001-cli-command-and-error-contract/">policy.0001</a></strong> — Honored. All <code>recon daemon</code> commands, opt-in routing options, and new <code>ErrorCode</code> variants are defined in <code>crates/recon/src/cli/registry.rs</code> and <code>crates/recon-core/src/error.rs</code>, and JSON-RPC errors carry the same typed error codes.</li>
+<li><strong><a href="/recon/pr-preview/pr-101/policies/0005-ui-no-interruption/">policy.0005</a></strong> — <strong>Proposed revision (conflict surfaced explicitly).</strong> Today <code>policy.0005</code> states that no exception authorizes interrupting the person to make an operation work. This proposal preserves that rule for all standalone CLI commands and for <code>observe</code>, <code>dry-run</code>, and <code>background</code> daemon sessions, while proposing a bounded revision to allow an explicitly requested <code>drive</code> session mode governed by an exclusive desktop lease and immediate human-takeover abort.</li>
+<li><strong><a href="/recon/pr-preview/pr-101/decisions/0004-homebrew-bottle-releases/">decision.0004</a></strong> — Honored. The daemon lives inside the existing <code>recon</code> executable shipped in the Homebrew formula; no second user-facing binary or cask is introduced.</li>
+<li><strong><a href="/recon/pr-preview/pr-101/decisions/0005-homebrew-ad-hoc-privacy-identity/">decision.0005</a></strong> — Honored. The daemon disclaims privacy responsibility once at startup to keep <code>me.malstrom.recon</code> as the responsible identity and fails on build/protocol mismatch after ad-hoc Homebrew upgrades rather than silently running mismatched binaries or falling back to a launcher’s grants.</li>
+<li><strong><a href="/recon/pr-preview/pr-101/decisions/0006-native-helper-may-manipulate-targets/">decision.0006</a></strong> — Honored. No new injected helper operations are added by this proposal; existing helper operations remain bounded and subject to <code>policy.0001</code> and <code>policy.0005</code>.</li>
+</ul>
+<h2 id="future-directions">Future directions <a class="heading-anchor" href="#future-directions" aria-label="Link to this section" data-pagefind-ignore>#</a></h2>
+<ul>
+<li><strong>Live visual frame streaming (Shape B):</strong> Negotiate an out-of-band binary media socket or <code>SCM_RIGHTS</code> shared-memory frame ring via <code>initialize</code> capabilities, pairing ScreenCaptureKit with change-gated dirty-rect emission (inspired by Freefall’s <code>FrameGate</code>) without blocking JSON-RPC control traffic.</li>
+<li><strong>ACP client adapter:</strong> A thin adapter speaking ACP on one side and Recon’s daemon JSON-RPC protocol on the other, enabling Skydive-style inversion of control where Recon pushes live desktop/session context into any ACP-compatible agent and executes its computer-use tool callbacks natively.</li>
+<li><strong>Live <code>AXObserver</code> subscriptions:</strong> Subscribe to per-PID macOS Accessibility notifications (<code>AXFocusedUIElementChanged</code>, <code>AXValueChanged</code>, <code>AXWindowCreated</code>) as an additional topic family in <code>session/update</code>.</li>
+<li><strong>Authenticated remote host forwarding:</strong> Bridging the local Unix socket protocol over an authenticated remote tunnel (such as SSH or mTLS) once local daemon workflows are proven.</li>
+<li><strong>Boot-scoped durable session store:</strong> Addressing <code>recon-h3u</code> so on-disk native session records also scope cleanly to host boot identity across reboots.</li>
+</ul>
+<h2 id="alternatives-considered">Alternatives considered <a class="heading-anchor" href="#alternatives-considered" aria-label="Link to this section" data-pagefind-ignore>#</a></h2>
+<ul>
+<li><strong>Include continuous binary frame streaming in v1 (Shape B):</strong> Rejected for v1 because combining daemon lifecycle, protocol multiplexing, <code>policy.0005</code> revision, and ScreenCaptureKit/encoding/backpressure tuning in one proposal violates single-slice sizing and entangles independent design decisions.</li>
+<li><strong>Embedded <code>--stdio</code>-only server without a background daemon (Shape C):</strong> Rejected as the sole transport because it cannot share a single disclaimed privacy identity, persistent guard, or target state across multiple concurrent clients or opt-in CLI invocations.</li>
+<li><strong>Transparent auto-starting daemon for all existing CLI commands in v1:</strong> Rejected for v1 to avoid surprise background processes, implicit restart complexity after Homebrew upgrades, and broad compatibility risk across existing shell workflows; opt-in CLI routing delivers the speedups cleanly while keeping default CLI semantics unchanged.</li>
+<li><strong>Loopback WebSocket transport (as in Freefall):</strong> Rejected for local IPC because TCP loopback loses kernel <code>LOCAL_PEERTOKEN</code> peer-credential authentication, requires managing ports and bearer secrets, and diverges from Recon’s existing owner-only Unix socket security model.</li>
+<li><strong>Custom length-prefixed binary-framed envelope protocol instead of NDJSON JSON-RPC 2.0:</strong> Rejected for the v1 control plane because line-delimited JSON-RPC 2.0 matches ACP and <code>codex app-server</code> wire-for-wire, is directly inspectable with standard Unix tools, and avoids head-of-line blocking when future binary media streams use an out-of-band channel.</li>
+<li><strong>Keep <code>policy.0005</code> strictly background-only with no <code>drive</code> mode:</strong> Rejected because collaborative foreground driving with instant human takeover is a core motivation of the Skydive-inspired daemon model and depends directly on persistent session-level monitoring and generation-checked cancellation.</li>
+</ul>
+<h2 id="open-questions">Open questions <a class="heading-anchor" href="#open-questions" aria-label="Link to this section" data-pagefind-ignore>#</a></h2>
+<ul>
+<li><mark class="needs-clarification" title="Resolve with the human before acceptance"><span class="needs-clarification__label">Needs clarification</span> Where should the default per-user Unix domain socket live (e.g., an owner-only <code>0700</code> directory under <code>$HOME/Library/Caches/me.malstrom.recon/</code> or <code>$TMPDIR</code> staying well under macOS’s 103-byte <code>sun_path</code> limit), and should <code>recon daemon start</code> stay running until <code>recon daemon stop</code> or support an optional <code>--idle-timeout</code>?</mark></li>
+<li><mark class="needs-clarification" title="Resolve with the human before acceptance"><span class="needs-clarification__label">Needs clarification</span> For <code>drive</code> mode’s human-takeover detection, should the pointer-movement threshold be fixed (e.g., 6 logical points) or configurable per session, and should entering <code>drive</code> mode require macOS Input Monitoring (<code>CGPreflightListenEventAccess</code>) so physical keyboard and double-<code>Esc</code> takeover work reliably across all applications?</mark></li>
+<li><mark class="needs-clarification" title="Resolve with the human before acceptance"><span class="needs-clarification__label">Needs clarification</span> In <code>drive</code> mode, should actions post global session-level <code>CGEvent</code>s after explicit window activation (matching physical user input and avoiding background Catalyst/non-control limitations) or continue using window-addressed <code>CGEventPostToPid</code>?</mark></li>
+<li><mark class="needs-clarification" title="Resolve with the human before acceptance"><span class="needs-clarification__label">Needs clarification</span> What exact CLI spelling should opt-in daemon routing use (e.g., <code>--daemon</code> / <code>--socket PATH</code> plus <code>RECON_DAEMON_SOCKET</code>), and should opting in when no daemon is running always fail fast with <code>DAEMON_UNAVAILABLE</code> rather than falling back to one-shot execution?</mark></li>
+<li><mark class="needs-clarification" title="Resolve with the human before acceptance"><span class="needs-clarification__label">Needs clarification</span> Should host sessions live strictly for the lifetime of the client connection that created them (guaranteeing automatic cleanup and drive-lease release on disconnect), or should v1 also allow detached, re-attachable host sessions (<code>session/attach</code>)?</mark></li>
+</ul>
+<h2 id="acknowledgments">Acknowledgments <a class="heading-anchor" href="#acknowledgments" aria-label="Link to this section" data-pagefind-ignore>#</a></h2>
+<p>This proposal was shaped by OpenAI’s <a href="https://openai.com/index/meet-skydive/">Skydive</a> and Christian Sparks’s technical reverse-engineering notes on its event architecture, <a href="https://github.com/walidboulanouar/freefall"><code>walidboulanouar/freefall</code></a>’s schema-first wire contract and <code>kCGEventSourceUserData</code> event tagging, <a href="https://github.com/saadkamal/opensky"><code>saadkamal/opensky</code></a>’s generation-based cancellation and takeover guard, and the <a href="https://agentclientprotocol.com/">Agent Client Protocol</a> specification.</p>
+
+<p class="source-link" data-pagefind-ignore><a href="https://github.com/markmals/recon/blob/main/proposals/0008-host-session-daemon.md">View source</a></p>
+
+  </article>
+<aside class="toc" aria-label="On this page">
+  <p class="toc__title">On this page</p>
+  <nav id="TableOfContents">
+  <ul>
+    <li><a href="#summary">Summary</a></li>
+    <li><a href="#motivation">Motivation</a></li>
+    <li><a href="#domain-grounding">Domain grounding</a>
+      <ul>
+        <li><a href="#established-context">Established context</a></li>
+        <li><a href="#relevant-constraints-and-principles">Relevant constraints and principles</a></li>
+        <li><a href="#quality-bar">Quality bar</a></li>
+        <li><a href="#remaining-uncertainty">Remaining uncertainty</a></li>
+      </ul>
+    </li>
+    <li><a href="#existing-baseline">Existing baseline</a></li>
+    <li><a href="#proposed-solution">Proposed solution</a></li>
+    <li><a href="#detailed-design">Detailed design</a>
+      <ul>
+        <li><a href="#1-affected-sources-and-policy-delta">1. Affected sources and policy delta</a></li>
+        <li><a href="#2-daemon-lifecycle-and-cli-surface">2. Daemon lifecycle and CLI surface</a></li>
+        <li><a href="#3-transport-security-and-framing">3. Transport, security, and framing</a></li>
+        <li><a href="#4-multiplexed-session-ontology">4. Multiplexed session ontology</a></li>
+        <li><a href="#5-execution-modes-drive-takeover-and-cancellable-action-batches">5. Execution modes, <code>drive</code> takeover, and cancellable action batches</a></li>
+        <li><a href="#6-push-event-subscriptions">6. Push event subscriptions</a></li>
+        <li><a href="#7-typed-error-additions">7. Typed error additions</a></li>
+      </ul>
+    </li>
+    <li><a href="#compatibility">Compatibility</a></li>
+    <li><a href="#implications-on-adoption">Implications on adoption</a></li>
+    <li><a href="#scope">Scope</a>
+      <ul>
+        <li><a href="#out-of-scope">Out of scope</a></li>
+      </ul>
+    </li>
+    <li><a href="#preview">Preview</a></li>
+    <li><a href="#policies-and-decisions-checked">Policies and decisions checked</a></li>
+    <li><a href="#future-directions">Future directions</a></li>
+    <li><a href="#alternatives-considered">Alternatives considered</a></li>
+    <li><a href="#open-questions">Open questions</a></li>
+    <li><a href="#acknowledgments">Acknowledgments</a></li>
+  </ul>
+</nav>
+</aside>
+
+</div>
+
+    </main><footer class="site-footer">
+  <span>Recon</span>
+  <a href="https://github.com/markmals/recon">Repository</a>
+</footer>
+<dialog class="search" aria-label="Search" data-search-base="/recon/pr-preview/pr-101/" data-search-bundle="/recon/pr-preview/pr-101/pagefind/">
+  <div class="search__ui" id="search-ui"></div>
+  <p class="search__unavailable" hidden>Search runs over a built site. Build it with <code>mise run docs:build</code> and serve <code>docs/public</code>.</p>
+</dialog>
+
+  </body>
+</html>
