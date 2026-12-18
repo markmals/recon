@@ -138,7 +138,7 @@ description = "Lint with Oxlint (type-aware) and Clippy, applying the safe fixes
 run = ["oxlint --fix", "cargo clippy --workspace --all-targets -- -D warnings"]
 
 [tasks.typecheck]
-description = "Typecheck with tsrs (the Rust port of tsc 7)"
+description = "Typecheck with tsrs (the Rust port of TypeScript 7.1)"
 run = "tsrs"
 
 [tasks.doc]
