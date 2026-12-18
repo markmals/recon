@@ -8,7 +8,7 @@
             "command": ["mise", "exec", "--", "rust-analyzer"]
         },
         "typescript-language-server": {
-            "command": ["node", "node_modules/typescript/lib/tsc.js", "--lsp", "--stdio"]
+            "command": ["node", "node_modules/tsrs/bin/tsrs", "--lsp", "--stdio"]
         },
         "sourcekit-lsp": {
             "command": ["xcrun", "sourcekit-lsp"]
