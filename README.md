@@ -60,7 +60,7 @@ Install the `intellisense` CLI, then install any missing servers:
 mise use --global rust-analyzer@latest npm:vscode-langservers-extracted@latest npm:yaml-language-server@latest marksman@latest taplo@latest
 ```
 
-Globally selected Mise servers run through `mise exec`. If Rustup's `rust-analyzer` proxy is first on that environment's `PATH`, install the component for the active Mise Rust toolchain with `mise exec -- rustup component add rust-analyzer`. TypeScript uses the native LSP bundled with this project's TypeScript 7 dependency; run `mise run setup` first. Swift uses `xcrun sourcekit-lsp` from the Xcode command-line tools on macOS.
+Globally selected Mise servers run through `mise exec`. If Rustup's `rust-analyzer` proxy is first on that environment's `PATH`, install the component for the active Mise Rust toolchain with `mise exec -- rustup component add rust-analyzer`. TypeScript uses the language server of this project's `tsrs` dependency (`tsrs --lsp --stdio`); run `mise run setup` first. Swift uses `xcrun sourcekit-lsp` from the Xcode command-line tools on macOS.
 
 Review the project commands before trusting them:
 
